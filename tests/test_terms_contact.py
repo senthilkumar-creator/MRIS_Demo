@@ -120,3 +120,28 @@ def test_free_text_in_main_content_only_counts_on_a_contact_page():
     assert not has_contact(s)
     s2 = site("<p>hi</p>", extra_pages=[("contact", "https://shop.test/x", "<main><p>Email help@shop.test</p></main>")])
     assert has_contact(s2)
+
+
+# ---------------- JavaScript sites: links only inside embedded script data ----------------
+SCRIPT_DATA_LINKS = ('<script>window.config={"contactLink":"/info/contact.html","aboutusTermOfUseLink":"/info/termsofuse.html",'
+              '"aboutusPrivacyLink":"/content/privacy-policy/","other":"https://www.partner.com/info/contact.html"}</script>')
+
+
+def test_links_inside_script_data_count():
+    s = site(SCRIPT_DATA_LINKS)
+    assert has_terms(s) and has_contact(s)
+
+
+def test_script_data_with_json_escaped_slashes():
+    s = site('<script>var c={"t":"\\/content\\/terms-of-use\\/","c":"\\/info\\/contact.html"}</script>')
+    assert has_terms(s) and has_contact(s)
+
+
+def test_script_data_other_sites_and_unrelated_paths_do_not_count():
+    s = site('<script>var x={"a":"https://www.partner.com/info/contact.html","b":"/static/app.js","c":"/photos"}</script>')
+    assert not has_terms(s) and not has_contact(s)
+
+
+@pytest.mark.parametrize("path", ["/info/termsofuse.html", "/legal/termsofservice", "/termsandconditions", "/terms_conditions"])
+def test_more_terms_url_spellings(path):
+    assert has_terms(site(f'<footer><a href="{path}">Legal</a></footer>'))

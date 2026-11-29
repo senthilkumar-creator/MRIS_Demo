@@ -330,3 +330,44 @@ def test_scrape_api_exposes_unavailable_robots_reason_without_fetching_home(monk
     assert data['pages_found'] == 0
     assert accessed == ['/robots.txt']
     assert 'resultsAlert' in TestClient(app).get('/ui').text
+
+
+def test_dedicated_policy_link_beats_combined_link_listed_first():
+    # Layout seen on a real shoe retailer: the combined page is linked before the real return policy.
+    html = """<html><body>
+      <a href="/c/shipping-and-returns">Shipping Rates</a>
+      <a href="/c/return-questions">Return Policy</a>
+      <a href="/terms-of-use">Terms of Use</a>
+      <a href="/contact-us">Contact Us</a>
+    </body></html>"""
+    links = find_page_links(html, 'https://shop.example.com/')
+    assert links['refund'] == ['https://shop.example.com/c/return-questions']
+    assert links['shipping'] == ['https://shop.example.com/c/shipping-and-returns']
+    assert links['terms'] == ['https://shop.example.com/terms-of-use']
+    assert links['contact'] == ['https://shop.example.com/contact-us']
+
+
+def test_single_combined_page_is_fetched_once():
+    html = '<html><body><a href="/help/shipping-returns">Shipping & Returns</a></body></html>'
+    links = find_page_links(html, 'https://shop.example.com/')
+    fetched = [url for urls in links.values() for url in urls]
+    assert fetched == ['https://shop.example.com/help/shipping-returns']
+
+
+def test_better_link_text_for_same_url_is_used():
+    html = """<html><body>
+      <a href="/policies/returns"><img alt=""></a>
+      <a href="/faq">Shipping FAQ</a>
+      <a href="/policies/returns">Refund Policy</a>
+    </body></html>"""
+    links = find_page_links(html, 'https://shop.example.com/')
+    assert links['refund'] == ['https://shop.example.com/policies/returns']
+    assert links['shipping'] == ['https://shop.example.com/faq']
+
+
+def test_product_category_is_not_mistaken_for_checkout():
+    html = """<html><body>
+      <a href="/bestsellers">Best Selling Gift Baskets</a>
+      <a href="/checkout/cart/">( 0 ) Cart</a>
+    </body></html>"""
+    assert find_page_links(html, 'https://shop.example.com/')['checkout'] == ['https://shop.example.com/checkout/cart/']

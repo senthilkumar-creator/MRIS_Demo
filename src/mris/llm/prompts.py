@@ -53,8 +53,9 @@ FIELDS = {
     ),
 
     "restricted": (
-        '"restricted_goods": true/false/null, "restricted_conf": 0.0',
-        "restricted_goods: true if the site sells restricted or prohibited goods (weapons, drugs, counterfeit items)."
+            '"restricted_goods": true/false/null, "restricted_conf": 0.0',
+            "restricted_goods: true if the site sells restricted or prohibited goods (weapons, drugs, counterfeit items); "
+            "false if the visible catalog is clearly ordinary goods; null only if you cannot tell what is sold."
     ),
 }
 
