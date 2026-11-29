@@ -15,6 +15,9 @@ What counts as PRESENT
     - a street address ("123 Main Street") .
   "About us" and "Support" links do NOT count as contact information.
 
+  JavaScript sites: site-relative links found in the page's embedded script data (for example
+    "/info/termsofuse.html" or "/info/contact.html") also count; links to other websites do not.
+
 Both checks only look at what the scraper fetched. If the page had little static HTML (JavaScript site), "absent"
 is uncertain; the decision layer already sends such sites to human review.
 """
@@ -35,6 +38,24 @@ class _View(NamedTuple):
     text: str                              # all visible text, including footer
     has_contact_form: bool
     edge_text: str = ""                    # text of header / footer / address / "contact" blocks only
+    script_terms: Tuple[str, ...] = ()     # site-relative paths found in embedded script data (JavaScript sites)
+    script_contact: Tuple[str, ...] = ()
+
+
+_SCRIPT_PATH_RE = re.compile(r"""["'](/[A-Za-z0-9_\-./]{1,100})["']""")
+
+
+def _script_link_paths(script_text: str):
+    """Site-relative paths such as "/info/termsofuse.html" found in embedded script data. JavaScript sites often draw
+    their footer from this data, so no <a> tag exists in the static HTML. Paths on other sites are ignored."""
+    terms, contact = [], []
+    for path in dict.fromkeys(_SCRIPT_PATH_RE.findall(script_text.replace("\\/", "/"))):
+        segs = _path_segments(path)
+        if any(TERMS_SEGMENT_RE.match(x) for x in segs) and len(terms) < 3:
+            terms.append(path)
+        if any(CONTACT_SEGMENT_RE.match(x) for x in segs) and len(contact) < 3:
+            contact.append(path)
+    return tuple(terms), tuple(contact)
 
 
 _EDGE_ATTR_RE = re.compile(r"(?:^|[\s_-])(?:footer|header|contact|topbar|address)(?:$|[\s_-])", re.I)
@@ -54,6 +75,8 @@ def _parse(html: str) -> _View:
         if has_message and has_sender:
             has_form = True
             break
+    script_text = " ".join((sc.string or sc.get_text() or "") for sc in soup.find_all("script"))[:3_000_000]
+    script_terms, script_contact = _script_link_paths(script_text)
     for tag in soup(["script", "style", "noscript", "svg"]):
         tag.decompose()
     edge = []
@@ -65,7 +88,8 @@ def _parse(html: str) -> _View:
             t = " ".join(tag.get_text(" ", strip=True).split())
             if t and len(t) <= _EDGE_MAX_CHARS:            # a huge block is page content, not a footer
                 edge.append(t)
-    return _View(links, " ".join(soup.get_text(" ", strip=True).split()), has_form, " ".join(dict.fromkeys(edge)))
+    return _View(links, " ".join(soup.get_text(" ", strip=True).split()), has_form, " ".join(dict.fromkeys(edge)),
+                 script_terms, script_contact)
 
 
 def _view(page: Page) -> _View:
@@ -87,8 +111,8 @@ TERMS_PHRASE_RE = re.compile(
 TERMS_LINK_TEXT_RE = re.compile(
     r"^(?:our\s+)?(?:terms|tos|t\s*&\s*cs?|terms\s*(?:&|and)\s*policies)$", re.I)
 TERMS_SEGMENT_RE = re.compile(
-    r"^(?:terms|tos|tandc|t-c|terms[-_](?:of[-_])?(?:service|services|use|sale|sales)"
-    r"|terms[-_](?:and[-_])?conditions?|conditions[-_]of[-_](?:use|sale)|user[-_]agreement)$")
+    r"^(?:terms|tos|tandc|t-c|terms?[-_]?(?:of[-_]?)?(?:service|services|use|sale|sales)"
+    r"|terms?[-_]?(?:and[-_]?)?conditions?|conditions[-_]?of[-_]?(?:use|sale)|user[-_]?agreement)$")
 
 
 def _is_terms_link(text: str, href: str) -> bool:
@@ -107,6 +131,8 @@ def terms_evidence(site: SiteData) -> Optional[str]:
         m = TERMS_PHRASE_RE.search(v.text)
         if m:
             return f"terms wording in text: '{m.group()}'"
+        if v.script_terms:
+            return f"terms link inside page script data: {v.script_terms[0]}"
         if any(TERMS_SEGMENT_RE.match(seg) for seg in _path_segments(page.url)):    # the fetched page itself
             return f"fetched page URL: {page.url[:80]}"
     return None
@@ -187,6 +213,8 @@ def contact_evidence(site: SiteData) -> Optional[str]:
         # a Contact page, or the header / footer / address / contact blocks. Page content (for example the ads on a
         # marketplace) is ignored.
         own = v.text if page.page_type == "contact" else v.edge_text
+        if v.script_contact:
+            return f"contact link inside page script data: {v.script_contact[0]}"
         text = _DOT_RE.sub(".", _AT_RE.sub("@", own))
         for m in EMAIL_RE.finditer(text):
             if _real_email(m.group()):
