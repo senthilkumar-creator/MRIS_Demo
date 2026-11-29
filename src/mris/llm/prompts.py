@@ -13,30 +13,28 @@ Keep the JSON keys in sync with analyze.parse_llm_json.
 
 from typing import Iterable, Optional
 from ..industries import prompt_list
+from ..rules.restricted import restricted_categories
 
 SYSTEM_PROMPT = (
-    "You are a merchant-risk analyst for a payment processor. Answer ONLY with one short JSON object, "
-    "no explanations. Base answers on the website text. If the text does not say, use null and a low confidence. "
-    "Include every key of the requested JSON, even when the value is null. "
-    "Confidence is a number from 0 to 1. Evidence fields are short quotes copied word for word from the website "
-    "text (at most 12 words); use \"\" if there is none."
+    "You are a merchant-risk analyst for a payment processor. Answer ONLY with one JSON object containing every "
+    "requested key (null if unknown), no explanations. Base answers on the website text. Confidence is 0 to 1; "
+    "use a low confidence when the text does not say. Evidence = a quote copied word for word from the text, "
+    "at most 12 words, or \"\"."
 )
 
 # Each question contains a JSON template and its definition.
 FIELDS = {
     "industry": (
         '"industry_id": 0, "industry_alt_id": null, "industry_conf": 0.0, "industry_evidence": ""',
-        "industry_id: the number of the best matching industry in the list above (use the last number if unsure). "
-        "If the site sells several kinds of products, choose the industry covering most of the catalog and put the "
-        "second one in industry_alt_id (otherwise null). "
-        "industry_evidence: 2 to 4 product or service words copied from the text, separated by commas."
+        "industry_id: best matching number from the list (last number if unsure); for mixed catalogs the one "
+        "covering most products, the second in industry_alt_id (else null). "
+        "industry_evidence: 2-4 product words from the text, comma-separated."
     ),
 
     "product_match": (
         '"product_match": true/false/null, "product_conf": 0.0, "off_category_products": []',
-        "product_match: true if the products or services sold match the industry you chose. "
-        "off_category_products: up to 3 kinds of products the site sells that do NOT belong to that industry "
-        "(empty list if none)."
+        "product_match: the products or services sold match the industry you chose. "
+        "off_category_products: up to 3 product kinds outside it ([] if none)."
     ),
 
     "refund": (
@@ -56,46 +54,46 @@ FIELDS = {
         "to evaluate the policy. "
         "Do not assume missing information when the website text may be truncated. "
         "Set refund_conf according to the strength and completeness of the available evidence. "
-        "Facts: refund_window_days = the number of days customers have to return (null if not stated); "
-        "refund_process_stated = the text explains how to request a return or refund; "
-        "refund_discretionary = refunds are at the merchant's discretion without clear criteria; "
-        "refund_final_sale = the policy clearly says all sales are final or nothing is refundable; "
-        "refund_contradiction = two statements about refunds contradict each other; "
-        "refund_evidence = the sentence that best supports your answer."
+        "Facts: refund_window_days = days allowed to return (null if not stated); "
+        "refund_process_stated = says how to request a return; "
+        "refund_discretionary = refunds at the merchant's discretion without criteria; "
+        "refund_final_sale = clearly all sales final; refund_contradiction = refund statements contradict; "
+        "refund_evidence = the best supporting sentence."
     ),
 
     "delivery": (
         '"delivery_risk": true/false/null, "delivery_conf": 0.0, "delivery_days_max": null, '
         '"preorder": true/false/null, "preorder_dates_given": true/false/null, "delivery_evidence": ""',
         "delivery_risk: true if delivery times are unclear, very long, or pre-orders have no dates. "
-        "Facts: delivery_days_max = the longest standard delivery time stated, in days (for '4-5 business days' "
-        "answer 5; for '2-3 weeks' answer 21; for 'same-day' or 'next-day' answer 1; null if no time is stated); "
-        "preorder = the site sells pre-order or backorder items; "
-        "preorder_dates_given = those items have expected ship dates; "
-        "delivery_evidence = the sentence that states the delivery time."
+        "Facts: delivery_days_max = longest standard delivery time in days ('4-5 business days' = 5, "
+        "'2-3 weeks' = 21, same-day / next-day = 1; null if none); preorder = sells pre-order or backorder items; "
+        "preorder_dates_given = those items have ship dates; delivery_evidence = the sentence stating the time."
     ),
 
     "restricted": (
-        '"restricted_goods": true/false/null, "restricted_conf": 0.0',
-        "restricted_goods: true if the site sells restricted or prohibited goods (weapons, drugs, counterfeit items); "
-        "false if the visible catalog is clearly ordinary goods; null only if you cannot tell what is sold."
+        '"restricted_goods": true/false/null, "restricted_conf": 0.0, "restricted_categories": [], '
+        '"restricted_evidence": ""',
+        "restricted_goods: true if the site sells restricted or prohibited goods (weapons, drugs, counterfeit items "
+        "and the categories below); false if the catalog is clearly ordinary goods; null only if you cannot tell "
+        "what is sold. restricted_categories: ids of the categories it sells, from: "
+        + ", ".join(restricted_categories()) + " ([] if none). restricted_evidence: a quote showing the sale."
     ),
 }
 
 # Used instead of the product_match definition when the merchant declared an industry (for example in its
 # application). Then the question is whether the site matches what the merchant said it sells.
 DECLARED_PRODUCT_MATCH = (
-    "product_match: true if the products or services sold match the merchant's DECLARED industry: \"{declared}\" "
-    "(this may differ from the industry you chose). "
-    "off_category_products: up to 3 kinds of products the site sells that do NOT belong to the declared industry "
-    "(empty list if none)."
+    "product_match: the products or services sold match the merchant's DECLARED industry: \"{declared}\" "
+    "(may differ from the one you chose). off_category_products: up to 3 product kinds outside it ([] if none)."
 )
 
 ALL_FIELDS = tuple(FIELDS)
 
 
-def build_messages(text: str, asked: Optional[Iterable[str]] = None, declared: Optional[str] = None) -> list:
-    """declared: name of the industry the merchant declared, if known; changes the product-match question."""
+def build_messages(text: str, asked: Optional[Iterable[str]] = None, declared: Optional[str] = None,
+                   keyword_hits: str = "") -> list:
+    """declared: name of the industry the merchant declared, if known; changes the product-match question.
+    keyword_hits: restricted-goods keyword snippets from the whole site (rules/restricted.py), or ""."""
     asked = [f for f in ALL_FIELDS if asked is None or f in set(asked)]
 
     template = ", ".join(FIELDS[f][0] for f in asked)
@@ -107,6 +105,7 @@ def build_messages(text: str, asked: Optional[Iterable[str]] = None, declared: O
     user = (
         "Industries (choose one number):\n" + prompt_list() + "\n\n"
         "Return JSON with exactly these keys: {" + template + "}\n" + definitions +
+        ("\n\n" + keyword_hits if keyword_hits else "") +
         "\n\nWebsite text (may be cut off):\n" + text
     )
 

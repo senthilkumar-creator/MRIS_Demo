@@ -7,9 +7,12 @@ Modes (config/config.yaml  llm.mode, or the MRIS_LLM_MODE environment variable):
             Set llm.base_url, llm.model and the API key in the environment variable MRIS_LLM_API_KEY.
   "mock":   a fixed, valid answer so the rest of the pipeline can be built and tested without any model.
 """
+import asyncio
 import json
 import os
 import re
+import time
+import weakref
 import httpx
 from ..config import get_config
 from ..industries import categories
@@ -43,6 +46,76 @@ def _error_from_response(r: httpx.Response) -> LLMError:
     return LLMError(f"HTTP {r.status_code} ({reason})", r.status_code, retry_after, cut_off)
 
 
+_DURATION = re.compile(r"(\d+(?:\.\d+)?)(ms|h|m|s)")
+
+
+def parse_duration(value: str | None) -> float | None:
+    """'1m26.4s' -> 86.4, '929ms' -> 0.929 (format of the x-ratelimit-reset-* headers). None if unreadable."""
+    if not value:
+        return None
+    parts = _DURATION.findall(value)
+    if not parts:
+        return None
+    unit = {"ms": 0.001, "s": 1, "m": 60, "h": 3600}
+    return sum(float(n) * unit[u] for n, u in parts)
+
+
+class TokenPacer:
+    """Waits before a call that would exceed the provider's tokens-per-minute limit, instead of letting it fail
+    with HTTP 429. Uses the x-ratelimit-* headers of the previous response (sent by Groq and OpenAI)."""
+
+    def __init__(self):
+        self.limit: int | None = None
+        self.remaining: int | None = None
+        self.reset_s: float | None = None        # seconds until the bucket is full again
+        self.lock: asyncio.Lock | None = None
+
+    def update(self, headers) -> None:
+        try:
+            if "x-ratelimit-remaining-tokens" in headers:
+                self.remaining = int(float(headers["x-ratelimit-remaining-tokens"]))
+            if "x-ratelimit-limit-tokens" in headers:
+                self.limit = int(float(headers["x-ratelimit-limit-tokens"]))
+        except ValueError:
+            return
+        self.reset_s = parse_duration(headers.get("x-ratelimit-reset-tokens"))
+
+    def wait_for(self, need: int) -> float:
+        """Seconds to wait so that `need` tokens are available (0 if unknown or enough)."""
+        if self.remaining is None or self.remaining >= need:
+            return 0.0
+        if not self.limit or not self.reset_s or self.limit <= self.remaining:
+            return 1.0
+        refill_per_s = (self.limit - self.remaining) / self.reset_s
+        return (need - self.remaining) / refill_per_s
+
+    async def acquire(self, need: int, max_wait: float) -> float:
+        if self.lock is None:
+            self.lock = asyncio.Lock()
+        async with self.lock:                     # one caller at a time, so parallel calls do not all go at once
+            wait = min(self.wait_for(need), max_wait)
+            if wait > 0:
+                await asyncio.sleep(wait)
+                self.remaining = None             # unknown until the next response
+            elif self.remaining is not None:
+                self.remaining -= need
+            return wait
+
+
+_pacers: "weakref.WeakKeyDictionary[httpx.AsyncClient, TokenPacer]" = weakref.WeakKeyDictionary()
+
+
+def pacer_for(client: httpx.AsyncClient) -> TokenPacer:
+    if client not in _pacers:
+        _pacers[client] = TokenPacer()
+    return _pacers[client]
+
+
+def estimate_tokens(messages: list, cfg: dict) -> int:
+    """Rough cost of one call: about 4 characters per prompt token, plus a typical answer (reasoning included)."""
+    return sum(len(m["content"]) for m in messages) // 4 + int(cfg.get("expected_output_tokens", 450))
+
+
 async def chat_json(client: httpx.AsyncClient, messages: list, max_tokens: int | None = None) -> str:
     """Return the raw JSON text produced by the model. Raises LLMError if the server fails the request.
 
@@ -59,8 +132,13 @@ async def chat_json(client: httpx.AsyncClient, messages: list, max_tokens: int |
                 "max_tokens": max_tokens, "response_format": {"type": "json_object"}}
         if cfg.get("reasoning_effort"):          # "thinking" models: keep reasoning small so the answer is not cut off
             body["reasoning_effort"] = cfg["reasoning_effort"]
+        pacer = pacer_for(client) if cfg.get("rate_limit_pacing", True) else None
+        if pacer is not None:
+            await pacer.acquire(estimate_tokens(messages, cfg), float(cfg.get("max_pacing_wait_seconds", 60)))
         r = await client.post(cfg["base_url"].rstrip("/") + "/chat/completions", headers=headers,
                               timeout=cfg["timeout_seconds"], json=body)
+        if pacer is not None:
+            pacer.update(r.headers)
         if r.status_code >= 400:
             raise _error_from_response(r)
         try:

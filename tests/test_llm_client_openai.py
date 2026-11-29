@@ -48,7 +48,7 @@ from mris.schema import Page, SiteData
 
 SITE = SiteData(site_id=0, url="https://shop.example.com",
                 pages=[Page(page_type="home", url="https://shop.example.com", text="We sell shoes and boots. " * 20)])
-GOOD = {"choices": [{"message": {"content": '{"industry_id": 2, "industry_conf": 0.9, "product_match": true, '
+GOOD = {"choices": [{"message": {"content": '{"industry_id": 2, "industry_conf": 0.9, "industry_evidence": "shoes, boots", "product_match": true, '
                                             '"product_conf": 0.9, "restricted_goods": false, "restricted_conf": 0.9}'}}]}
 CUT_OFF = {"error": {"message": "Failed to generate JSON.", "code": "json_validate_failed",
                      "failed_generation": "max completion tokens reached before generating a valid document"}}

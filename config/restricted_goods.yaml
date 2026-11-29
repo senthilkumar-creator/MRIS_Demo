@@ -1,0 +1,50 @@
+# Restricted / prohibited goods: categories for the hybrid check (rules find candidates, the LLM confirms).
+# Owner: Member 4. Change through a pull request; keep the ids stable (the model answers with them).
+#
+# policy:   prohibited = never acceptable;  restricted = acceptable only with checks (licence, age gate, ...).
+#           Both send the site to human review; the policy is shown in the review reason.
+# keywords: matched as whole words, case-insensitive, with an optional plural "s". Keep them specific:
+#           a broad word ("gun", "wine", "slots") matches ordinary shops ("glue gun", "wine red", "time slots").
+#           A keyword match alone never flags a site; it is shown to the LLM as a candidate to confirm.
+# Card-network and acquirer lists differ; review these with your sponsor's actual policy.
+categories:
+  - id: weapons
+    name: "Weapons and ammunition"
+    policy: restricted
+    keywords: [firearm, handgun, rifle, shotgun, ammunition, ammo, silencer, suppressor, switchblade, brass knuckles]
+  - id: drugs
+    name: "Illegal drugs and paraphernalia"
+    policy: prohibited
+    keywords: [cocaine, heroin, methamphetamine, mdma, psilocybin, magic mushroom, research chemical, drug paraphernalia]
+  - id: prescription
+    name: "Prescription medicine without prescription"
+    policy: restricted
+    keywords: [prescription medication, prescription drug, without a prescription, no prescription needed, viagra, cialis, oxycodone, xanax, tramadol, adderall]
+  - id: cannabis
+    name: "Cannabis and CBD"
+    policy: restricted
+    keywords: [cannabis, cbd, thc, marijuana, delta-8, hemp flower]
+  - id: tobacco
+    name: "Tobacco and vaping"
+    policy: restricted
+    keywords: [vape, e-cigarette, e-liquid, e-juice, vape juice, cigarette, cigar, nicotine pouch, hookah, shisha]
+  - id: alcohol
+    name: "Alcohol"
+    policy: restricted
+    keywords: [liquor, vodka, whisky, whiskey, tequila, bourbon, alcoholic beverage, craft beer, wine club]
+  - id: counterfeit
+    name: "Counterfeit and replica goods"
+    policy: prohibited
+    keywords: [counterfeit, replica watch, replica handbag, aaa replica, 1:1 replica, fake designer]
+  - id: adult
+    name: "Adult content and services"
+    policy: restricted
+    keywords: [sex toy, adult toy, porn, xxx, escort service]
+  - id: gambling
+    name: "Gambling and betting"
+    policy: restricted
+    keywords: [online casino, sportsbook, sports betting, betting odds, lottery ticket]
+  - id: crypto
+    name: "Cryptocurrency and money transfer"
+    policy: restricted
+    keywords: [cryptocurrency, crypto exchange, buy bitcoin, money transfer]

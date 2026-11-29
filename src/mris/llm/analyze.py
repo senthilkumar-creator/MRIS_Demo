@@ -12,7 +12,10 @@ from ..industries import get_category, industry_for_mcc, other_id
 from ..processing.clean import text_for_llm
 from ..schema import DeliveryFacts, FieldJudgement, LLMResult, RefundFacts, RuleResult, SiteData
 from .client import LLMError, chat_json
+from . import cache
+from .confidence import score_confidence
 from .judgements import apply_checks
+from ..rules.restricted import hits_for_prompt, restricted_categories
 from .prompts import ALL_FIELDS, build_messages
 
 
@@ -81,6 +84,9 @@ def parse_llm_json(raw: str, asked: Optional[Iterable[str]] = None) -> LLMResult
         industry_alt_id=alt["id"] if alt else None, industry_alt=alt["name"] if alt else "",
         industry_evidence=_text(d.get("industry_evidence"), 120),
         off_category_products=[t for t in _text_list(d.get("off_category_products")) if t],
+        restricted_categories=[c for c in (_text(x, 30).lower() for x in (d.get("restricted_categories") or [])
+                                           if isinstance(d.get("restricted_categories"), list))
+                               if c in restricted_categories()][:5],
         refund_facts=RefundFacts(window_days=_int(d.get("refund_window_days")),
                                  process_stated=_bool(d.get("refund_process_stated")),
                                  discretionary=_bool(d.get("refund_discretionary")),
@@ -96,7 +102,8 @@ def parse_llm_json(raw: str, asked: Optional[Iterable[str]] = None) -> LLMResult
                                         evidence=_text(d.get("refund_evidence"))),
         delivery_risk=FieldJudgement(value=_bool(d.get("delivery_risk")), confidence=_num(d.get("delivery_conf")),
                                      evidence=_text(d.get("delivery_evidence"))),
-        restricted_goods=FieldJudgement(value=_bool(d.get("restricted_goods")), confidence=_num(d.get("restricted_conf"))),
+        restricted_goods=FieldJudgement(value=_bool(d.get("restricted_goods")), confidence=_num(d.get("restricted_conf")),
+                                        evidence=_text(d.get("restricted_evidence"))),
         asked=asked, notes=notes,
     )
 
@@ -118,14 +125,25 @@ async def analyze_site(client: httpx.AsyncClient, site: SiteData, rules: Optiona
         return LLMResult(valid=False, error="no text to analyse")
     asked = fields_to_ask(rules)
     declared = industry_for_mcc(declared_mcc) if declared_mcc else ""
-    messages = build_messages(text, asked, declared or None)
+    hits = rules.restricted_hits if rules is not None else []
+    hits_text = hits_for_prompt(hits)
+    messages = build_messages(text, asked, declared or None, hits_text)
+    use_cache = cache.enabled()
+    cache_key = cache.key(messages) if use_cache else ""
+    cached = cache.get(cache_key) if use_cache else None
     max_tokens = int(cfg.get("max_output_tokens", 120))
     last_error = ""
     for _ in range(MAX_ATTEMPTS):
         try:
-            result = parse_llm_json(await chat_json(client, messages, max_tokens), asked)
+            raw = cached if cached is not None else await chat_json(client, messages, max_tokens)
+            cached = None                        # a cached answer that fails to parse is not used again
+            result = parse_llm_json(raw, asked)
+            if use_cache:
+                cache.put(cache_key, raw)
             result = result.model_copy(update={"declared_mcc": declared_mcc or None, "declared_industry": declared})
-            return apply_checks(result, text)
+            # The model saw the website text AND the keyword snippets, so quotes may come from either.
+            result = apply_checks(result, text + ("\n" + hits_text if hits_text else ""), hits)
+            return score_confidence(result, site)
         except (ValueError, ValidationError) as e:
             last_error = f"invalid LLM output: {type(e).__name__}"
         except httpx.HTTPError as e:
