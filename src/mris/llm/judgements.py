@@ -10,10 +10,11 @@ disagree, confidence is capped so the decision engine sends the site to human re
 written to llm.notes so reviewers can see why.
 """
 import re
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 from ..config import get_config
-from ..schema import DeliveryFacts, FieldJudgement, LLMResult, RefundFacts
+from ..rules.restricted import restricted_categories
+from ..schema import DeliveryFacts, FieldJudgement, LLMResult, RefundFacts, RestrictedHit
 
 # A return window stated in the page, used to cross-check the model ("returns accepted within 30 days",
 # "30-day return policy"). Only in a return / refund context, so "ships within 2 days" does not count.
@@ -96,8 +97,19 @@ def _check_evidence(j: FieldJudgement, text: str, cap: float, label: str, notes:
     return j
 
 
-def apply_checks(llm: LLMResult, text: str) -> LLMResult:
-    """Evidence checks, fact-based decisions and consistency checks for the fields that were asked."""
+def restricted_reason(category_ids: List[str]) -> str:
+    """'prohibited: Counterfeit and replica goods' / 'restricted: Tobacco and vaping, Alcohol'."""
+    cats = restricted_categories()
+    known = [c for c in category_ids if c in cats]
+    if not known:
+        return ""
+    policy = "prohibited" if any(cats[c]["policy"] == "prohibited" for c in known) else "restricted"
+    return policy + ": " + ", ".join(cats[c]["name"] for c in known)
+
+
+def apply_checks(llm: LLMResult, text: str, hits: Optional[List[RestrictedHit]] = None) -> LLMResult:
+    """Evidence checks, fact-based decisions and consistency checks for the fields that were asked.
+    hits: restricted-goods keyword matches from the rules (the rule half of the hybrid check)."""
     if not llm.valid:
         return llm
     cfg = get_config()["decision"]
@@ -127,6 +139,25 @@ def apply_checks(llm: LLMResult, text: str) -> LLMResult:
         j = _check_evidence(llm.delivery_risk, text, cap, "delivery", notes)
         value, reason = delivery_from_facts(llm.delivery_facts, max_days)
         update["delivery_risk"] = _combine(j, value, reason, cap, "delivery", notes)
+
+    if "restricted" in llm.asked:
+        j = _check_evidence(llm.restricted_goods, text, cap, "restricted", notes)
+        if j.value is True:
+            reason = restricted_reason(llm.restricted_categories)
+            if not reason and hits:          # model confirmed a sale without naming it: use the keyword matches
+                reason = restricted_reason([h.category for h in hits])
+                reason = reason + " (category from keyword matches)" if reason else ""
+            j = j.model_copy(update={"reason": reason})
+        elif llm.restricted_categories:
+            notes.append("restricted: model listed restricted categories but answered that none are sold")
+            j = j.model_copy(update={"confidence": min(j.confidence, cap)})
+        min_hits = int(cfg.get("restricted_min_hits", 3))
+        strong = [h for h in (hits or []) if h.count >= min_hits]
+        if j.value is not True and strong:
+            names = ", ".join(f"{h.category} ({h.count})" for h in strong)
+            notes.append(f"restricted: keyword matches not confirmed by the model: {names}")
+            j = j.model_copy(update={"confidence": min(j.confidence, cap)})
+        update["restricted_goods"] = j
 
     update["notes"] = notes
     return llm.model_copy(update=update)

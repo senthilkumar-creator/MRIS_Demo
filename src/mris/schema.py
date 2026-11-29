@@ -57,6 +57,15 @@ class SiteData(BaseModel):
 
 
 # ---------- rule layer output ----------
+class RestrictedHit(BaseModel):
+    """Restricted-goods keyword matches for one category (config/restricted_goods.yaml), from all crawled pages."""
+    category: str                           # category id, e.g. "tobacco"
+    count: int = 0                          # number of matches on the site
+    keywords: List[str] = []                # distinct words matched
+    pages: List[str] = []                   # page types the matches were on
+    snippets: List[str] = []                # short text around the first matches (shown to the LLM)
+
+
 class RuleResult(BaseModel):
     gateways_found: List[str] = []
     checkout_detected: bool = False
@@ -68,6 +77,7 @@ class RuleResult(BaseModel):
     young_domain: Optional[bool] = None
     declared_location: Optional[str] = None
     restricted_keyword_hits: List[str] = []
+    restricted_hits: List[RestrictedHit] = []   # per category, with snippets (hybrid restricted-goods check)
 
 
 # ---------- LLM layer output ----------
@@ -115,6 +125,7 @@ class LLMResult(BaseModel):
     industry_alt: str = ""
     industry_evidence: str = ""             # product words copied from the page
     off_category_products: List[str] = []   # products outside the chosen (or declared) industry
+    restricted_categories: List[str] = []   # category ids the model says the site sells (known ids only)
     declared_mcc: Optional[str] = None      # what the merchant declared, if given
     declared_industry: str = ""             # table name(s) for the declared MCC; "" if the MCC is not in the table
     refund_facts: RefundFacts = RefundFacts()

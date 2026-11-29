@@ -147,7 +147,8 @@ def decide(site: SiteData, rules: RuleResult, llm: LLMResult) -> SiteResult:
                 causes.append("missing delivery information")
             if llm.restricted_goods.value is True:
                 flags.restricted_goods = True
-                reasons.append(f"Possible restricted goods (Confidence: {_pct(llm.restricted_goods.confidence)})")
+                reasons.append(f"Possible restricted goods (Confidence: {_pct(llm.restricted_goods.confidence)})"
+                               + _why(llm.restricted_goods))
                 causes.append("possible restricted goods")
             elif llm.high_risk_category:
                 flags.restricted_goods = True
