@@ -1,0 +1,132 @@
+"""Turns the facts the model extracted into decisions, using thresholds from config. Owner: Member 4.
+
+The model answers each risk question twice: a verdict (refund_ambiguous, delivery_risk) and the facts behind it
+(return window, delivery days, ...). Here the code
+  1. checks that quoted evidence really appears in the text the model was given,
+  2. decides the risk from the facts with fixed, configurable rules,
+  3. compares that with the model's own verdict.
+When the facts settle the question, the code's decision wins. When the evidence is not on the page or the two
+disagree, confidence is capped so the decision engine sends the site to human review. Every adjustment is
+written to llm.notes so reviewers can see why.
+"""
+import re
+from typing import Optional, Tuple
+
+from ..config import get_config
+from ..schema import DeliveryFacts, FieldJudgement, LLMResult, RefundFacts
+
+# A return window stated in the page, used to cross-check the model ("returns accepted within 30 days",
+# "30-day return policy"). Only in a return / refund context, so "ships within 2 days" does not count.
+RETURN_WINDOW_RE = re.compile(
+    r"(?:return|refund|exchange)[^.]{0,80}?\bwithin\s+(\d{1,3})\s+(?:calendar\s+|business\s+)?days?"
+    r"|\b(\d{1,3})[- ]day\s+(?:return|refund|money[- ]back|exchange)", re.I)
+
+
+def _norm(s: str) -> str:
+    s = (s or "").lower().replace("’", "'").replace("–", "-").replace("—", "-")
+    return " ".join(s.split())
+
+
+def quote_found(quote: str, text: str) -> bool:
+    """True if the quote appears in the text, allowing small differences (punctuation, a changed word)."""
+    q, t = _norm(quote).strip(" .,;:'\""), _norm(text)
+    if len(q) < 4:
+        return False
+    if q in t:
+        return True
+    words = [w for w in re.findall(r"[a-z0-9]+", q) if len(w) > 2]
+    return bool(words) and sum(1 for w in words if w in t) / len(words) >= 0.8
+
+
+def words_found(evidence: str, text: str) -> bool:
+    """Industry evidence is a comma-separated list of product words: at least half must be on the page."""
+    items = [i.strip() for i in (evidence or "").split(",") if i.strip()]
+    return bool(items) and sum(1 for i in items if quote_found(i, text)) * 2 >= len(items)
+
+
+def refund_from_facts(f: RefundFacts) -> Tuple[Optional[bool], str]:
+    """(ambiguous?, reason). None = the facts do not settle the question."""
+    if f.discretionary:
+        return True, "refunds are at the merchant's discretion"
+    if f.contradiction:
+        return True, "refund statements contradict each other"
+    if f.final_sale:
+        return False, "clear final-sale policy"
+    if f.window_days is None and f.process_stated is False:
+        return True, "no return window or return process stated"
+    if f.window_days is None and f.process_stated is True:
+        return True, "no return window stated"
+    if f.window_days is not None and f.process_stated is False:
+        return True, "no return process stated"
+    if f.window_days is not None and f.process_stated is True:
+        return False, f"{f.window_days}-day return window and a return process are stated"
+    return None, ""
+
+
+def delivery_from_facts(f: DeliveryFacts, max_days: int) -> Tuple[Optional[bool], str]:
+    """(risk?, reason). None = the facts do not settle the question."""
+    if f.preorder and f.preorder_dates_given is False:
+        return True, "pre-order items without expected ship dates"
+    if f.days_max is not None:
+        if f.days_max > max_days:
+            return True, f"delivery takes up to {f.days_max} days (limit {max_days})"
+        return False, f"delivery within {f.days_max} days"
+    return None, ""
+
+
+def _combine(j: FieldJudgement, fact_value: Optional[bool], fact_reason: str, cap: float,
+             label: str, notes: list) -> FieldJudgement:
+    """Merge the model's verdict with the decision from facts."""
+    if fact_value is None:
+        return j
+    conf = j.confidence
+    if j.value is None:
+        conf = min(conf, cap)
+        notes.append(f"{label}: model gave no verdict; decided from extracted facts ({fact_reason})")
+    elif j.value != fact_value:
+        conf = min(conf, cap)
+        notes.append(f"{label}: model verdict and extracted facts disagree ({fact_reason})")
+    return FieldJudgement(value=fact_value, confidence=conf, evidence=j.evidence, reason=fact_reason)
+
+
+def _check_evidence(j: FieldJudgement, text: str, cap: float, label: str, notes: list) -> FieldJudgement:
+    if j.evidence and not quote_found(j.evidence, text):
+        notes.append(f"{label}: quoted evidence not found on the page")
+        return j.model_copy(update={"confidence": min(j.confidence, cap), "evidence": ""})
+    return j
+
+
+def apply_checks(llm: LLMResult, text: str) -> LLMResult:
+    """Evidence checks, fact-based decisions and consistency checks for the fields that were asked."""
+    if not llm.valid:
+        return llm
+    cfg = get_config()["decision"]
+    if not cfg.get("evidence_check", True):
+        return llm
+    cap = float(cfg.get("unverified_confidence_cap", 0.5))
+    max_days = int(cfg.get("max_delivery_days", 14))
+    notes = list(llm.notes)
+    update = {}
+
+    if "industry" in llm.asked and llm.industry_evidence and not words_found(llm.industry_evidence, text):
+        notes.append("industry: product words given as evidence not found on the page")
+        update["industry_confidence"] = min(llm.industry_confidence, cap)
+
+    if "refund" in llm.asked:
+        j = _check_evidence(llm.refund_ambiguous, text, cap, "refund", notes)
+        value, reason = refund_from_facts(llm.refund_facts)
+        j = _combine(j, value, reason, cap, "refund", notes)
+        stated = RETURN_WINDOW_RE.search(text)
+        if stated and llm.refund_facts.window_days is None and j.value is True:
+            days = stated.group(1) or stated.group(2)
+            notes.append(f"refund: the page states a {days}-day return window that the model did not report")
+            j = j.model_copy(update={"confidence": min(j.confidence, cap)})
+        update["refund_ambiguous"] = j
+
+    if "delivery" in llm.asked:
+        j = _check_evidence(llm.delivery_risk, text, cap, "delivery", notes)
+        value, reason = delivery_from_facts(llm.delivery_facts, max_days)
+        update["delivery_risk"] = _combine(j, value, reason, cap, "delivery", notes)
+
+    update["notes"] = notes
+    return llm.model_copy(update=update)

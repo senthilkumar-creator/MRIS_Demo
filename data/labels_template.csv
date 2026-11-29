@@ -1,1 +1,1 @@
-url,reviewer,decision,mcc,naics,delayed_delivery,restricted_goods,missing_terms_of_service,ambiguous_refund_policy,missing_contact_info,notes
+url,reviewer,decision,mcc,naics,declared_mcc,product_match,delayed_delivery,restricted_goods,missing_terms_of_service,ambiguous_refund_policy,missing_contact_info,notes

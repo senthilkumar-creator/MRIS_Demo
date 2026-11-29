@@ -7,7 +7,7 @@ Flow of data between modules:
   decision -> SiteResult  (what the API returns; follows the example JSON in the project proposal)
 """
 from enum import Enum
-from typing import List, Optional
+from typing import Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
@@ -32,6 +32,9 @@ class FetchStatus(str, Enum):
 # ---------- API input ----------
 class AssessRequest(BaseModel):
     urls: List[str] = Field(..., min_length=1, max_length=20000)
+    # Optional: the MCC each merchant declared (for example in its application), keyed by URL as given in urls.
+    # When present, the product / industry match compares the site with the declared industry.
+    declared_mcc: Dict[str, str] = Field(default_factory=dict)
 
 
 # ---------- scraper output ----------
@@ -71,7 +74,24 @@ class RuleResult(BaseModel):
 class FieldJudgement(BaseModel):
     value: Optional[bool] = None            # True = risk present
     confidence: float = 0.0                 # 0..1
-    evidence: str = ""
+    evidence: str = ""                      # short quote from the page (checked against the text the model saw)
+    reason: str = ""                        # why the code decided this, from the extracted facts
+
+
+class RefundFacts(BaseModel):
+    """Facts the model extracted from the refund policy; llm/judgements.py decides ambiguity from them."""
+    window_days: Optional[int] = None       # days customers have to return; None = not stated
+    process_stated: Optional[bool] = None   # the text explains how to request a return / refund
+    discretionary: Optional[bool] = None    # "refunds at our discretion" without clear criteria
+    final_sale: Optional[bool] = None       # clearly stated: all sales final / nothing refundable
+    contradiction: Optional[bool] = None    # two statements about refunds contradict each other
+
+
+class DeliveryFacts(BaseModel):
+    """Facts the model extracted about delivery times; llm/judgements.py decides the risk from them."""
+    days_max: Optional[int] = None          # longest standard delivery time stated, in days; None = not stated
+    preorder: Optional[bool] = None         # sells pre-order / backorder items
+    preorder_dates_given: Optional[bool] = None
 
 
 class LLMResult(BaseModel):
@@ -90,6 +110,16 @@ class LLMResult(BaseModel):
     asked: List[str] = []                   # fields the model was asked about (others are decided by rules)
     valid: bool = True                      # False if the model output could not be parsed
     error: Optional[str] = None
+    # ---- facts and evidence behind the answers (internal; summarised into the output's text fields) ----
+    industry_alt_id: Optional[int] = None   # second industry for mixed catalogs
+    industry_alt: str = ""
+    industry_evidence: str = ""             # product words copied from the page
+    off_category_products: List[str] = []   # products outside the chosen (or declared) industry
+    declared_mcc: Optional[str] = None      # what the merchant declared, if given
+    declared_industry: str = ""             # table name(s) for the declared MCC; "" if the MCC is not in the table
+    refund_facts: RefundFacts = RefundFacts()
+    delivery_facts: DeliveryFacts = DeliveryFacts()
+    notes: List[str] = []                   # evidence / consistency checks that lowered confidence
 
 
 # ---------- final result: same structure as the example JSON in the proposal ----------

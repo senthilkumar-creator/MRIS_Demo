@@ -7,7 +7,7 @@ TODO (Member 1): measure time per stage; try different concurrency; cache repeat
 """
 import asyncio
 import time
-from typing import List
+from typing import Dict, List
 
 import httpx
 
@@ -27,7 +27,8 @@ async def assess_one(web: httpx.AsyncClient, llm_client: httpx.AsyncClient,
                      site_id: int, url: str, policy: CrawlPolicy | None = None,
                      fetch_sem: asyncio.Semaphore | None = None,
                      llm_sem: asyncio.Semaphore | None = None,
-                     domain_age_sem: asyncio.Semaphore | None = None) -> SiteResult:
+                     domain_age_sem: asyncio.Semaphore | None = None,
+                     declared_mcc: str | None = None) -> SiteResult:
     """Fetch and LLM stages have separate limits so slow inference cannot occupy fetch slots."""
     if fetch_sem is None:
         site = await fetch_site(web, site_id, url, policy)
@@ -45,16 +46,18 @@ async def assess_one(web: httpx.AsyncClient, llm_client: httpx.AsyncClient,
     free_raw_html(site)  # release HTML before entering slower LLM queue
     if site.status == FetchStatus.OK:
         if llm_sem is None:
-            llm = await analyze_site(llm_client, site, rules)
+            llm = await analyze_site(llm_client, site, rules, declared_mcc)
         else:
             async with llm_sem:
-                llm = await analyze_site(llm_client, site, rules)
+                llm = await analyze_site(llm_client, site, rules, declared_mcc)
     else:
         llm = LLMResult(valid=False, error="skipped")
     return decide(site, rules, llm)
 
 
-async def assess_urls(urls: List[str]) -> AssessResponse:
+async def assess_urls(urls: List[str], declared_mcc: Dict[str, str] | None = None) -> AssessResponse:
+    """declared_mcc: optional {url: MCC the merchant declared}, used for the product / industry match."""
+    declared_mcc = declared_mcc or {}
     cfg = get_config()
     start = time.perf_counter()
     policy = CrawlPolicy()  # robots and per-host pacing shared across entire batch
@@ -63,7 +66,8 @@ async def assess_urls(urls: List[str]) -> AssessResponse:
     domain_age_sem = asyncio.Semaphore(max(1, int(cfg["fetch"].get("max_concurrent_domain_age", 8))))
     async with make_client() as web, httpx.AsyncClient() as llm_client:
         async def worker(i: int, url: str) -> SiteResult:
-            return await assess_one(web, llm_client, i, url, policy, fetch_sem, llm_sem, domain_age_sem)
+            return await assess_one(web, llm_client, i, url, policy, fetch_sem, llm_sem, domain_age_sem,
+                                    declared_mcc.get(url))
         results = await process_chunks(urls, worker, int(cfg["batch"]["chunk_size"]))
     return AssessResponse(count=len(results), elapsed_seconds=round(time.perf_counter() - start, 3), results=results)
 
