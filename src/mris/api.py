@@ -54,7 +54,7 @@ async def scrape(req: ScrapeRequest):
 @app.post("/assess", response_model=AssessResponse, tags=["Assessment"])
 async def assess(req: AssessRequest, format: Literal["json", "csv"] = Query("json")):
     """Existing team assessment contract; CSV output via ?format=csv."""
-    response = await assess_urls(_clean_urls(req.urls))
+    response = await assess_urls(_clean_urls(req.urls), req.declared_mcc)
     if format == "csv":
         return PlainTextResponse(results_to_dataframe(response.results).to_csv(index=False),
                                  media_type="text/csv",

@@ -32,6 +32,21 @@ def read_urls(file_path: Path) -> list[str]:
     raise ValueError("The input file must be .csv or .txt")
 
 
+def read_declared_mcc(file_path: Path) -> dict[str, str]:
+    """Optional 'declared_mcc' column of a CSV URL list: {url: declared MCC}."""
+    if file_path.suffix.lower() != ".csv":
+        return {}
+    with file_path.open(newline="", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        fields = {name.lower().strip(): name for name in reader.fieldnames or []}
+        key = next((fields[k] for k in ("url", "website", "website_url", "domain", "merchant_url") if k in fields), None)
+        mcc = fields.get("declared_mcc")
+        if not key or not mcc:
+            return {}
+        return {str(row[key]).strip(): str(row[mcc]).strip() for row in reader
+                if str(row.get(key) or "").strip() and str(row.get(mcc) or "").strip()}
+
+
 def unique_urls(urls: list[str]) -> list[str]:
     from .scraper.parser import normalize_url
     keys: set[str] = set()
@@ -95,7 +110,7 @@ def cli(argv: list[str] | None = None) -> int:
             json_output = response.model_dump_json(indent=2)
             rows = scrape_csv_rows(response)
         else:
-            response = asyncio.run(assess_urls(urls))
+            response = asyncio.run(assess_urls(urls, read_declared_mcc(args.file) if args.file else {}))
             json_output = response.model_dump_json(indent=2)
             rows = results_to_dataframe(response.results).to_dict(orient="records")
         if args.output:

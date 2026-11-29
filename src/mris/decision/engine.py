@@ -23,6 +23,32 @@ def _pct(x: float) -> str:
     return f"{x:.2f}"
 
 
+def _why(j) -> str:
+    """' - <reason>. Evidence: "<quote>"' for a review reason, from the code's decision and the checked quote."""
+    out = f" - {j.reason}" if j.reason else ""
+    if j.evidence:
+        out += f'. Evidence: "{j.evidence}"'
+    return out
+
+
+def _match_details(llm: LLMResult) -> str:
+    target = llm.declared_industry or llm.industry
+    against = f"the declared industry '{target}' (MCC {llm.declared_mcc})" if llm.declared_industry else f"'{target}'"
+    if llm.product_matches_industry is True:
+        text = f"Products and services appear to match {against}."
+    elif llm.product_matches_industry is False:
+        text = f"Site content does not clearly match {against}."
+    else:
+        text = "Could not determine whether the products match the industry."
+    if llm.off_category_products:
+        text += " Products outside this industry: " + ", ".join(llm.off_category_products) + "."
+    if llm.industry_alt:
+        text += f" Second industry on the site: '{llm.industry_alt}'."
+    if llm.declared_mcc and not llm.declared_industry:
+        text += f" Declared MCC {llm.declared_mcc} is not in the industry table; compared with the detected industry."
+    return text
+
+
 def decide(site: SiteData, rules: RuleResult, llm: LLMResult) -> SiteResult:
     cfg = get_config()["decision"]
     thr = cfg["confidence_threshold"]
@@ -75,14 +101,19 @@ def decide(site: SiteData, rules: RuleResult, llm: LLMResult) -> SiteResult:
                 low_conf.append("industry")
             match = ProductIndustryMatch(
                 is_match=llm.product_matches_industry, confidence_score=llm.product_match_confidence,
-                details=("Products and services appear to match '%s'." % llm.industry if llm.product_matches_industry is True
-                         else "Site content does not clearly match '%s'." % llm.industry if llm.product_matches_industry is False
-                         else "Could not determine whether the products match the industry."))
+                details=_match_details(llm))
             if llm.product_match_confidence < thr:
                 low_conf.append("product_match")
-            if llm.product_matches_industry is False:
-                reasons.append("Product catalog does not fully align with selected NAICS code"
+            if llm.product_matches_industry is False and llm.declared_industry:
+                reasons.append(f"Product catalog does not match the declared industry '{llm.declared_industry}'"
+                               f" (MCC {llm.declared_mcc}; detected: {llm.industry})"
                                f" (Confidence: {_pct(llm.product_match_confidence)})")
+                causes.append("product / declared industry mismatch")
+            elif llm.product_matches_industry is False:
+                reasons.append("Product catalog does not fully align with selected NAICS code"
+                               f" (Confidence: {_pct(llm.product_match_confidence)})"
+                               + (" - outside the category: " + ", ".join(llm.off_category_products)
+                                  if llm.off_category_products else ""))
                 causes.append("product / industry mismatch")
 
             elif llm.product_matches_industry is None:
@@ -93,7 +124,8 @@ def decide(site: SiteData, rules: RuleResult, llm: LLMResult) -> SiteResult:
             if "refund" in llm.asked:
                 if llm.refund_ambiguous.value is True:
                     flags.ambiguous_refund_policy = True
-                    reasons.append(f"Ambiguous refund policy detected (Confidence: {_pct(llm.refund_ambiguous.confidence)})")
+                    reasons.append(f"Ambiguous refund policy detected (Confidence: {_pct(llm.refund_ambiguous.confidence)})"
+                                   + _why(llm.refund_ambiguous))
                     causes.append("ambiguous refund policy")
                 if llm.refund_ambiguous.confidence < thr:
                     low_conf.append("refund")
@@ -102,7 +134,8 @@ def decide(site: SiteData, rules: RuleResult, llm: LLMResult) -> SiteResult:
             if "delivery" in llm.asked:
                 if llm.delivery_risk.value is True:
                     flags.delayed_delivery = True
-                    reasons.append(f"Delivery timeline risk detected (Confidence: {_pct(llm.delivery_risk.confidence)})")
+                    reasons.append(f"Delivery timeline risk detected (Confidence: {_pct(llm.delivery_risk.confidence)})"
+                                   + _why(llm.delivery_risk))
                     causes.append("delivery timeline risk")
                 if llm.delivery_risk.confidence < thr:
                     low_conf.append("delivery")
@@ -154,6 +187,8 @@ def decide(site: SiteData, rules: RuleResult, llm: LLMResult) -> SiteResult:
         notes = "Pushed to human review due to " + "; ".join(causes) + "."
     else:
         notes = f"All LLM fields at or above the {thr} confidence threshold; no risk flags raised."
+    if llm.valid and llm.notes:
+        notes += " Checks on the LLM answer: " + "; ".join(llm.notes) + "."
     if fetch_problem:
         notes += " The LLM was not run because the site could not be fetched properly."
 

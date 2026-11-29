@@ -26,3 +26,9 @@ def prompt_list() -> str:
 
 def other_id() -> int:
     return max(categories())
+
+
+def industry_for_mcc(mcc) -> str:
+    """Name(s) of the table categories with this MCC ("" if none). Several categories can share an MCC."""
+    code = str(mcc or "").strip()
+    return " / ".join(c["name"] for c in categories().values() if code and c["mcc"] == code)

@@ -34,8 +34,11 @@ llm:
   timeout_seconds: 30
   max_concurrent_calls: 6          # independently limit inference load
   max_chars_per_site: 3000       # text budget sent to the LLM (less text = faster on CPU; tune in Phase 4)
-  max_output_tokens: 400         # hard cap on the length of the model answer
+  max_output_tokens: 600         # hard cap on the model answer (facts + short evidence quotes; retried x2 if cut off)
 decision:
   confidence_threshold: 0.7      # LLM field below this = uncertain -> HUMAN_REVIEW
   domain_age_days_threshold: 180
   review_on_young_domain: true   # the proposal example routes young domains to review; set false to only note them
+  max_delivery_days: 14          # stated delivery time above this (in days) = delivery timeline risk
+  evidence_check: true           # check the model's quotes against the page and decide refund / delivery from facts
+  unverified_confidence_cap: 0.5 # confidence when evidence is not on the page or verdict and facts disagree

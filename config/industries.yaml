@@ -2,6 +2,8 @@
 # Owner: Senthil
 # The model answers with the NUMBER only; the code looks up MCC / NAICS / description here.
 # DRAFT: codes were assembled by hand (MCC from card-network lists, NAICS 2022 from Census).
+# Corrected: stationery MCC 5111 (wholesale) -> 5943 (stores); hardware NAICS 444130 (2017) -> 444140 (2022);
+#   computer retail now physical (ships hardware: missing delivery information is flagged).
 # TODO: verify every code against the official lists, add categories seen in real sites.
 # physical: sells physical goods (delivery expected).  high_risk: category is restricted / high risk.
 categories:
@@ -12,7 +14,7 @@ categories:
   - {id: 5, name: "Furniture and home furnishings", mcc: "5712", naics: "449110", physical: true, high_risk: false}
   - {id: 6, name: "Home decor and housewares", mcc: "5719", naics: "449129", physical: true, high_risk: false}
   - {id: 7, name: "Consumer electronics and appliances", mcc: "5732", naics: "449210", physical: true, high_risk: false}
-  - {id: 8, name: "Computers and software (retail)", mcc: "5734", naics: "449210", physical: false, high_risk: false}
+  - {id: 8, name: "Computers and software (retail)", mcc: "5734", naics: "449210", physical: true, high_risk: false}
   - {id: 9, name: "Department and general merchandise", mcc: "5311", naics: "455110", physical: true, high_risk: false}
   - {id: 10, name: "Online marketplace or mixed general goods", mcc: "5399", naics: "455219", physical: true, high_risk: false}
   - {id: 11, name: "Grocery and food stores", mcc: "5411", naics: "445110", physical: true, high_risk: false}
@@ -27,11 +29,11 @@ categories:
   - {id: 20, name: "Sporting goods", mcc: "5941", naics: "459110", physical: true, high_risk: false}
   - {id: 21, name: "Toys, hobbies and games", mcc: "5945", naics: "459120", physical: true, high_risk: false}
   - {id: 22, name: "Books and music (physical)", mcc: "5942", naics: "459210", physical: true, high_risk: false}
-  - {id: 23, name: "Office supplies and stationery", mcc: "5111", naics: "459410", physical: true, high_risk: false}
+  - {id: 23, name: "Office supplies and stationery", mcc: "5943", naics: "459410", physical: true, high_risk: false}
   - {id: 24, name: "Gifts, novelties and flowers", mcc: "5947", naics: "459420", physical: true, high_risk: false}
   - {id: 25, name: "Pet supplies", mcc: "5995", naics: "459910", physical: true, high_risk: false}
   - {id: 26, name: "Art, craft and sewing supplies", mcc: "5970", naics: "459130", physical: true, high_risk: false}
-  - {id: 27, name: "Hardware and home improvement", mcc: "5251", naics: "444130", physical: true, high_risk: false}
+  - {id: 27, name: "Hardware and home improvement", mcc: "5251", naics: "444140", physical: true, high_risk: false}
   - {id: 28, name: "Garden and nursery", mcc: "5261", naics: "444240", physical: true, high_risk: false}
   - {id: 29, name: "Auto parts and accessories", mcc: "5533", naics: "441330", physical: true, high_risk: false}
   - {id: 30, name: "Car dealers", mcc: "5511", naics: "441110", physical: true, high_risk: false}
