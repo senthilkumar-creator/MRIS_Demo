@@ -59,6 +59,7 @@ def decide(site: SiteData, rules: RuleResult, llm: LLMResult) -> SiteResult:
     industry, match = IndustryClassification(), ProductIndustryMatch()
     low_conf: List[str] = []
     inconclusive: List[str] = []
+    unknown_industry = False         # LLM classed the site "Other or unclear" (no MCC)
 
     fetch_problem = site.status != FetchStatus.OK
     if fetch_problem:
@@ -99,6 +100,13 @@ def decide(site: SiteData, rules: RuleResult, llm: LLMResult) -> SiteResult:
                                               confidence_score=llm.industry_confidence)
             if llm.industry_confidence < thr:
                 low_conf.append("industry")
+            unknown_industry = not llm.mcc            # "Other or unclear" (or an invalid number) has no MCC
+            if unknown_industry and cfg.get("review_on_unknown_industry", True):
+                # No MCC can be assigned, and nothing is known about what the merchant sells (in the 101-site
+                # evaluation a shop classed "Other or unclear" with confidence 0.9 skipped the delivery check).
+                reasons.append("Industry could not be determined: no MCC / NAICS assigned"
+                               + (f'. Evidence: "{llm.industry_evidence}"' if llm.industry_evidence else ""))
+                causes.append("unknown industry")
             match = ProductIndustryMatch(
                 is_match=llm.product_matches_industry, confidence_score=llm.product_match_confidence,
                 details=_match_details(llm))
@@ -141,7 +149,8 @@ def decide(site: SiteData, rules: RuleResult, llm: LLMResult) -> SiteResult:
                     low_conf.append("delivery")
                 if llm.delivery_risk.value is None:
                     inconclusive.append("delivery")
-            elif llm.physical_goods and not rules.delivery_text_found:
+            elif (llm.physical_goods or unknown_industry) and not rules.delivery_text_found:
+                # unknown industry: it may ship goods, so missing delivery information still counts
                 flags.delayed_delivery = True
                 reasons.append("No delivery information found for a site selling physical goods")
                 causes.append("missing delivery information")
@@ -183,6 +192,7 @@ def decide(site: SiteData, rules: RuleResult, llm: LLMResult) -> SiteResult:
             or any(flags.model_dump().values())
             or bool(low_conf) or bool(inconclusive)
             or llm.product_matches_industry is not True
+            or (unknown_industry and cfg.get("review_on_unknown_industry", True))
             or young_trigger)
     if review:
         notes = "Pushed to human review due to " + "; ".join(causes) + "."

@@ -55,9 +55,10 @@ The following matrix defines the conditions used to determine whether a merchant
 | Missing refund or return policy | HUMAN_REVIEW |
 | Ambiguous refund policy detected | HUMAN_REVIEW |
 | Delivery timeline risk detected | HUMAN_REVIEW |
-| Missing delivery information for physical goods when delivery assessment is skipped | HUMAN_REVIEW |
+| Missing delivery information for physical goods, or for an unknown industry, when delivery assessment is skipped | HUMAN_REVIEW |
 | Restricted goods detected | HUMAN_REVIEW |
 | Restricted or high-risk industry category | HUMAN_REVIEW |
+| Industry "Other or unclear" (no MCC / NAICS), with unknown-industry review enabled | HUMAN_REVIEW |
 | Product-industry mismatch | HUMAN_REVIEW |
 | Unknown product-industry match | HUMAN_REVIEW |
 | Inconclusive applicable LLM judgment | HUMAN_REVIEW |
@@ -222,6 +223,22 @@ When the rule-based layer identifies a young domain and `review_on_young_domain`
 When the setting is disabled, a young domain alone does not trigger human review. The domain-age information is still included in the result, and the young-domain observation remains available in the review reasons.
 
 Domain age is treated as a precautionary indicator rather than proof of merchant risk.
+
+### 8.1 Unknown-Industry Handling
+
+When the LLM classifies a site as "Other or unclear", no MCC or NAICS code can be assigned and nothing is known about
+what the merchant sells. Two rules apply:
+
+- With `review_on_unknown_industry` enabled (the default), the site goes to HUMAN_REVIEW with the reason
+  "Industry could not be determined: no MCC / NAICS assigned", whatever the model's confidence. An MCC is a required
+  output, and a person has to assign it.
+- Whatever the setting, an unknown industry counts as possibly selling physical goods. If the site has no delivery
+  text, the "no delivery information" flag is raised, as for a physical-goods industry.
+
+Reason: in the second evaluation run, bushiroad-store.com (a trading-card shop, labelled for delayed delivery) was
+classified "Other or unclear" with confidence 0.9. "Other" is not a physical-goods industry, so the missing delivery
+information was ignored and the site was approved. In the first run the same site was classified as toys and games
+and correctly sent to review. In both saved runs this change affects only that site.
 
 ## 9. Review Reasons and Explainability
 
