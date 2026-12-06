@@ -16,7 +16,7 @@ sites, delivery precision 0.58 to 0.69, refund precision 0.62 to 0.67.
 | Share sent to human review | 90.5% (labels: 58%) | Too high: see section 5 |
 | MCC accuracy (exact code) | 45% | Many mix-ups between neighbouring codes |
 | NAICS accuracy (exact code) | 48% | Follows the MCC result (looked up from the same industry) |
-| Speed on the Groq free tier | about 9 s per site | Token limit, not the code: 100 sites in 60 s needs a paid tier |
+| Speed on the Groq free tier | about 9 s per site (LLM step) | Crawl and rules now take 23 s for 101 sites (section 10); the LLM token limit decides: 100 sites in 60 s needs a paid tier |
 
 **Main findings**
 
@@ -233,6 +233,12 @@ roughly one site every 9 seconds, whatever the code does. The target of 100 site
 tokens per minute, which means a paid tier or another provider. The same code runs 6 calls in parallel without
 waiting when the budget allows it.
 
+**Update (December 2026): crawl and rules.** HTML parsing now runs in worker processes and parses each page more
+cheaply (`docs/TASKS_1_TO_3_IMPLEMENTATION.md` section 3.3). Crawling the 101 sites with cleaning and rules, without
+the LLM, takes about 23 s with 30 sites at once (before: 120-290 s). The 60-second target is now limited only by the
+LLM step: about 2,000 tokens per site means about 200,000 tokens for 100 sites, which is the free tier's whole daily
+allowance and at 8,000 tokens per minute at least 25 minutes.
+
 ## 11. Limitations
 
 - **One labelled set.** The 101 sites were used both to tune MRIS (threshold, prompt, detection fixes, crawler) and
@@ -407,3 +413,35 @@ of the two corrected labels.
 Every measure is at or above its Low level in `docs/llm_validation_plan.md` section 6 (Terms of Service recall 0.95
 against 0.95, refund recall 0.80 against 0.80, refund accuracy at confidence ≥ 0.9 95% against 95%), so the change is
 accepted and these results become the new Mid.
+
+## 15. Labels That May Conflict With the Labelling Guide
+
+Found while improving the Terms and contact rules and while checking the MCC mix-ups (December 2026). The labels were
+**not** changed: each case needs a decision by the team. Measured accuracy counts these sites as MRIS errors.
+
+**Contact information** (`docs/labelling_guide.md`: an email, phone, contact form, Contact link or street address
+counts; a generic help / support link alone does not):
+
+| Site | Label | What the site shows |
+|---|---|---|
+| silvan.dk | missing | "Kontakt os" ("Contact us") link |
+| coop.dk | missing | consumer-service email link |
+| nemlig.com | missing | phone number link |
+| webstore.com.br | missing | contact form |
+| buscape.com.br | missing | only a press-office email ("Imprensa"), which may not count as the operator's contact |
+| ebaymag.com, vinted.pl, capitaloneshopping.com, shopdisney.co.uk, store.taylorswift.com, peoria.craigslist.org | present | only help-centre / help links in the crawled pages |
+
+**Industry (MCC)** (the guide: marketplaces with many independent sellers are "Online marketplace or mixed general
+goods", 5399; a mixed catalog takes the category covering most products):
+
+| Site | Label | Note |
+|---|---|---|
+| peoria.craigslist.org, lazada.com.ph, shopgoodwill.com | 5311 Department and general merchandise | marketplace / classifieds / auctions: 5399 by the guide |
+| capitaloneshopping.com, gatry.com | 5311 | price-comparison and deal sites that do not sell goods themselves |
+| marktplaats.nl | 5945 Toys, hobbies and games | general classifieds marketplace |
+| wayfair.ca | 5311 | mostly furniture and home furnishings (5712) |
+| herschel.com | 5311 | bags and luggage (5948) |
+
+The 5311 / 5399 pair is the largest single source of MCC errors (12 of 56 wrong codes in section 14). Because the
+labels and the guide disagree here, rewording the industry list would not raise the measured accuracy until the labels
+are settled; the wording of the list is part of the LLM prompt, so a change also needs a new evaluation.

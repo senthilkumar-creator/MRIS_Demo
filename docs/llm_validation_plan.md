@@ -282,8 +282,10 @@ Each reported evaluation states:
 
 - **Small sets.** With about 100 sites, rare cases are thin: 8 sites labelled with restricted goods and no product
   mismatches. More sites, chosen for those cases, are needed for meaningful figures on them.
-- **Labels from one person per site.** Until the agreement check is done, label errors are part of the measured
-  error.
+- **Labels from one person per site.** Agreement between labellers was not measured (section 4.1), so label errors
+  are part of the measured error. Several labels also conflict with the labelling guide (for example marketplaces
+  labelled "Department and general merchandise", or sites with a "Kontakt" link labelled as missing contact
+  information); `evaluation_report.md` section 15 lists them.
 - **Crawl coverage limits the LLM.** The model can only judge the text it receives. Several errors attributed to
   the LLM come from policy pages the crawler did not reach. Crawler changes are validated with the same procedure.
 - **Free-tier budget.** Repeated runs and the 10,000-site evaluation need a paid tier or another provider.

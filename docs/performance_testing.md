@@ -347,3 +347,49 @@ A live evaluation of 50 labelled merchant websites was completed in 236.276 seco
 | Missing contact information | 0.250 | 0.636 | 0.359 | 7 | 21 | 4 |
 
 The results indicate conservative routing and opportunities to improve risk detection and reduce unnecessary human review. Evaluation is preliminary and based on team-provided reference labels. MCC, NAICS, product mismatch validation, further tuning and large-scale testing remain pending.
+
+## 14. Update: December 2026 Measurements
+
+The measurements above were taken before several fixes. Later measurements on the 101 labelled sites
+(`data/List_100SItes_ManualData.csv`) on a 16-core Windows laptop:
+
+### 14.1 Crawling, cleaning and rules (no LLM)
+
+| Sites at once | Before the parsing fix | After the parsing fix |
+|---|---:|---:|
+| 10 | 120-292 s | 50 s |
+| 30 | 205-212 s (74-82 sites crawled) | 23-24 s |
+| 50 | 122-160 s (56-66 sites crawled) | 20-22 s |
+
+The crawler used one CPU core at 100%: HTML parsing in the main process held up all network connections, so robots.txt
+requests and connections timed out, which explains most of the "robots unavailable" failures in section 4.2. Parsing
+now runs in worker processes and costs about a quarter of the CPU time (`docs/TASKS_1_TO_3_IMPLEMENTATION.md` section
+3.3). `fetch.max_concurrent_sites` is now 30. **The crawl part of the 60-second target is met.**
+
+Repeated crawls of the same sites within a few hours made Shopify-hosted stores answer HTTP 429 (too many requests);
+benchmarks should not be repeated many times in a row on the same sites.
+
+### 14.2 LLM step
+
+The LLM rate-limit failures of section 4 were fixed by token pacing and the daily-limit handling
+(`docs/llm_detection_layer.md` section 6). The remaining limit is the provider's token budget, not the code:
+
+| Groq free tier | Value |
+|---|---:|
+| Tokens per minute | 8,000 |
+| Tokens per day (per organisation) | 200,000 |
+| Tokens per site (prompt + answer) | about 2,000 |
+| Sites per minute at the per-minute limit | about 4 |
+| Sites per day at the daily limit | about 100 |
+
+100 sites need about 200,000 tokens. Within 60 s that is about 200,000 tokens per minute, 25 times the free tier.
+With such a budget the estimate is: crawl about 23 s plus 100 calls of 0.6-0.8 s with 6 in parallel (about 13 s),
+roughly 40 s. This estimate has not been measured.
+
+### 14.3 Status of the target
+
+| Part | Status |
+|---|---|
+| Crawl, cleaning and rules for 100 sites | Met: about 23 s |
+| LLM analysis for 100 sites | Not met on the free tier: needs a provider tier with about 200,000 tokens per minute |
+| 10,000 sites | Not run: about 20 million tokens, about 100 days on the free tier |
