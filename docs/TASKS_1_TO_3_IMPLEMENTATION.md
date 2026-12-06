@@ -62,7 +62,7 @@ MRIS_RiskLens_Updated/
 │   ├── batch.py                         # ordered, bounded chunk scheduler
 │   ├── pipeline.py                      # existing assessment; separate fetch/LLM semaphores
 │   ├── scraper/
-│   │   ├── parser.py                    # normalize, discover same-host links, visible text
+│   │   ├── parser.py                    # normalize, discover same-site links, visible text
 │   │   ├── policy.py                    # robots, private-network URL checks, per-host rate limiting
 │   │   ├── fetcher.py                   # async HTTP, retries, redirects, bounded HTML downloads
 │   │   ├── service.py                   # scraper-only result contract and HTML/script summaries
@@ -142,7 +142,30 @@ Use one reusable async `httpx.AsyncClient`, request timeout (8 s default), bound
 
 ### Step 4: Discover relevant links (`scraper/parser.py`)
 
-Scan homepage `<a href>` links for merchant-specific categories: `terms`, `refund`, `shipping`, `contact`, `checkout`. Only follow links on the same **hostname** as the fetched homepage. Deduplicate these links and limit the total pages per merchant to 6 (homepage plus 5). This is a *focused crawler*, not an unlimited whole-site spider.
+Scan homepage `<a href>` links for merchant-specific categories: `terms`, `refund`, `shipping`, `contact`, `checkout`. Only follow links on the merchant's **site**: the host given or redirected to, with or without `www.`, and its subdomains such as `help.` or `support.`. A page that redirects off the site is dropped. Every request still checks the robots.txt of its own host. Deduplicate these links and limit the linked pages per merchant to 5 (6 with the homepage). This is a *focused crawler*, not an unlimited whole-site spider.
+
+Policy pages (`terms`, `refund`, `shipping`, `contact`) that are still missing are looked for in two more steps:
+
+1. **One level deeper** (`extra_pages_per_site`, default 2): links on the pages already fetched, for example a help centre or contact page that links the returns policy.
+2. **Common paths** (`guess_policy_paths`, default 4 requests): `/terms`, `/returns`, `/shipping`, `/contact-us`, then `/terms-of-service`, `/policies/refund-policy` (Shopify) and so on, one path per missing page type at a time. Many sites answer every path with their home page or an app shell, so a guessed page counts only if its `<title>` or `<h1>` names the page type ("Terms of Service", "Contact Us").
+
+At most 6 + 2 + 4 = 12 requests per site; most sites need far fewer.
+
+**Measured effect** (crawl only, no LLM, the 101 labelled sites; one run before and one after, so a few changes are network noise):
+
+| | Before | After |
+|---|---|---|
+| Pages fetched | 321 | 359 |
+| Sites with a terms / refund / shipping / contact page | 59 / 37 / 41 / 49 | 65 / 46 / 53 / 58 |
+| Terms of service found | 67 | 71 |
+| Contact information found | 69 | 74 |
+| Refund wording found | 55 | 64 |
+| Delivery wording found | 67 | 75 |
+| Contact missing although the label says present | 24 | 21 |
+| Terms missing although the label says present | 10 | 9 |
+| Crawl time, whole batch (10 sites at a time) | 98 s | 120 s |
+
+Examples: `gameexplorers.gr` (all links pointed to `www.gameexplorers.gr` and were dropped before), `booking.com` (`/terms`), `dunkindonuts.com` (`/contact-us`), `herschel.com` (`/policies/shipping-policy`). Two sites now show a terms page that the labels mark as missing (`mineolafashion.com` links `/terms-conditions/`); the pages exist on the live sites, so the labels may be out of date. Most of the remaining contact misses are not crawling problems: the contact page is fetched but offers only a form or chat, or uses wording the contact rule does not know (Greek, Dutch). Sites that send a JavaScript shell for every page (`harveynorman.com.au`, `letgo.com`) still need the browser fallback.
 
 ### Step 5: Extract page text and scripts (`scraper/service.py`)
 

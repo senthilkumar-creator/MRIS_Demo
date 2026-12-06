@@ -15,7 +15,8 @@ import httpx
 from ..config import get_config
 from ..schema import FetchStatus, Page, SiteData
 from .dynamic_handler import fetch_dynamic_page
-from .parser import find_page_links, get_domain, is_valid_url, normalize_url, visible_text
+from .parser import (COMMON_PATHS, find_page_links, get_domain, heading_names, is_valid_url, normalize_url,
+                     on_site, site_roots, visible_text)
 from .policy import (CrawlPolicy, RobotsDeniedError, RobotsUnavailableError,
                      UnsafeTargetError, display_url, validate_target)
 
@@ -130,6 +131,24 @@ def _has_useful_content(html: str) -> bool:
     return len(text) >= 100 and not any(s in text.lower() for s in ("enable javascript", "loading...", "just a moment"))
 
 
+# Pages the rules and the LLM need; a second discovery round looks for these if the home page did not link them.
+POLICY_PAGE_TYPES = ("terms", "refund", "shipping", "contact")
+
+
+def _pick_links(links: dict[str, list[str]], seen: set[str], limit: int) -> list[tuple[str, str]]:
+    """(page type, URL) pairs not fetched yet, in page-type order, at most limit."""
+    wanted: list[tuple[str, str]] = []
+    for kind, choices in links.items():
+        for target in choices:
+            if len(wanted) >= limit:
+                return wanted
+            key = normalize_url(target)
+            if key not in seen:
+                seen.add(key)
+                wanted.append((kind, target))
+    return wanted
+
+
 async def fetch_site(client: httpx.AsyncClient, site_id: int, raw_url: str,
                      policy: CrawlPolicy | None = None) -> SiteData:
     """Never raise for a merchant error; preserve original Page/SiteData API."""
@@ -166,27 +185,19 @@ async def fetch_site(client: httpx.AsyncClient, site_id: int, raw_url: str,
             site.status = FetchStatus.LIMITED_CONTENT
         site.pages.append(Page(page_type="home", url=page_url, html=html))
         page_limit = max(1, int(cfg.get("max_pages_per_site", 6)))
-        links = await asyncio.to_thread(find_page_links, html, page_url)
+        # Pages on the merchant's site: the host given or redirected to, with or without "www.", and its
+        # subdomains (help., support.). Every request still checks robots.txt of its own host.
+        roots = site_roots(url, page_url)
+        links = await asyncio.to_thread(find_page_links, html, page_url, 1, roots)
         seen = {normalize_url(page_url)}
-        wanted: list[tuple[str, str]] = []
-        for kind, choices in links.items():
-            for target in choices:
-                key = normalize_url(target)
-                if key not in seen:
-                    seen.add(key)
-                    wanted.append((kind, target))
-                if len(wanted) >= page_limit - 1:
-                    break
-            if len(wanted) >= page_limit - 1:
-                break
+        wanted = _pick_links(links, seen, page_limit - 1)
 
         async def follow(kind: str, target: str) -> Page | None:
             try:
                 result = await _get(client, target, 0, policy)
                 if result.status_code < 400 and result.headers.get("content-type", "text/html").lower().split(";")[0] in {"text/html", "application/xhtml+xml", "text/plain"}:
-                    # Keep all discovered pages on the final homepage's host.
-                    from urllib.parse import urlsplit
-                    if (urlsplit(str(result.url)).hostname or "").lower() == (urlsplit(page_url).hostname or "").lower():
+                    # Keep only pages that are still on the merchant's site after redirects.
+                    if on_site(str(result.url), roots):
                         return Page(page_type=kind, url=str(result.url), html=result.text)
             except (httpx.HTTPError, PageTooLarge, UnsafeTargetError, RobotsDeniedError, RobotsUnavailableError):
                 pass  # optional linked pages do not invalidate a readable homepage
@@ -194,6 +205,50 @@ async def fetch_site(client: httpx.AsyncClient, site_id: int, raw_url: str,
 
         pages = await asyncio.gather(*(follow(kind, target) for kind, target in wanted))
         site.pages.extend(page for page in pages if page is not None)
+
+        # Second round: policy pages still missing are often linked only from a help or contact page.
+        extra = max(0, int(cfg.get("extra_pages_per_site", 2)))
+        missing = [k for k in POLICY_PAGE_TYPES if k not in {p.page_type for p in site.pages}]
+        if extra and missing and len(site.pages) > 1:
+            found: dict[str, list[str]] = {}
+            for p in site.pages[1:]:
+                more = await asyncio.to_thread(find_page_links, p.html, p.url, 1, roots)
+                for kind in missing:
+                    if kind not in found and more.get(kind):
+                        found[kind] = more[kind]
+            seen.update(normalize_url(p.url) for p in site.pages)
+            later = _pick_links({k: found[k] for k in missing if k in found}, seen, extra)
+            pages = await asyncio.gather(*(follow(kind, target) for kind, target in later))
+            site.pages.extend(page for page in pages if page is not None)
+
+        # Last resort: common paths (/terms, /contact-us, ...) for policy pages no link led to. A guessed page counts
+        # only if its title or main heading names the page type, since many sites answer any path with a 200 page.
+        guesses = max(0, int(cfg.get("guess_policy_paths", 4)))
+        missing = [k for k in POLICY_PAGE_TYPES if k not in {p.page_type for p in site.pages}]
+        if guesses and missing:
+            seen.update(normalize_url(p.url) for p in site.pages)
+            tries: list[tuple[str, str]] = []
+            for i in range(max(len(v) for v in COMMON_PATHS.values())):
+                for kind in missing:
+                    paths = COMMON_PATHS.get(kind, [])
+                    if i < len(paths) and len(tries) < guesses:
+                        target = urljoin(page_url, paths[i])
+                        if normalize_url(target) not in seen:
+                            tries.append((kind, target))
+
+            async def guess(kind: str, target: str) -> Page | None:
+                page = await follow(kind, target)
+                if (page and _has_useful_content(page.html) and normalize_url(page.url) not in seen
+                        and await asyncio.to_thread(heading_names, page.html, kind)):
+                    return page
+                return None
+
+            found_kinds: set[str] = set()
+            for page in await asyncio.gather(*(guess(kind, target) for kind, target in tries)):
+                if page is not None and page.page_type not in found_kinds:
+                    found_kinds.add(page.page_type)
+                    seen.add(normalize_url(page.url))
+                    site.pages.append(page)
     except Exception as exc:
         site.status, site.error = _status_from_exception(exc), str(exc)[:300] or type(exc).__name__
     finally:
