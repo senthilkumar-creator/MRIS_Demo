@@ -51,3 +51,15 @@ def test_report_figures(tmp_path):
     assert out["mcc_mixups"] == [{"label": "5651", "mris": "5699", "sites": 1}]
     cat = out["per_category"][0]
     assert (cat["sites"], cat["mcc_correct"], cat["label_review"], cat["mris_review"], cat["missed"]) == (2, 1, 1, 1, 1)
+
+
+def test_automation_rate_is_the_share_of_low_risk_sites_approved():
+    from mris.eval.metrics import evaluate
+    labels = pd.DataFrame({"url": ["a", "b", "c", "d", "e"],
+                           "decision": ["No_review", "No_review", "No_review", "No_review", "Human_review"]})
+    preds = pd.DataFrame({"url": ["a", "b", "c", "d", "e"],
+                          "routing_decision": ["NO_HUMAN_REVIEW", "HUMAN_REVIEW", "HUMAN_REVIEW", "HUMAN_REVIEW",
+                                               "NO_HUMAN_REVIEW"]})
+    m = evaluate(labels, preds)
+    assert m["automation_rate"] == 0.25            # 1 of the 4 low-risk sites approved
+    assert m["false_negative_rate"] == 1.0         # the risky site was approved: not counted as automation
