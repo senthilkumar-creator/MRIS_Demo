@@ -61,6 +61,8 @@ python -m mris.cli scrape --url https://example.com -o output/example.json
 
 **Read [`docs/TASKS_1_TO_3_IMPLEMENTATION.md`](docs/TASKS_1_TO_3_IMPLEMENTATION.md)** for the three tasks broken down step by step: architecture, repository tree, exact file responsibilities, endpoints, CLI examples, security measures, concurrency design, limitations, setup and tests.
 
+**Evaluation:** [`docs/evaluation_report.md`](docs/evaluation_report.md) reports the results on 101 hand-labelled merchant websites (routing, risk flags, MCC / NAICS, confidence, results by industry, speed).
+
 To test the entire project, use `pip install -r requirements.txt` followed by `python -m pytest -q`. The included offline benchmark is `python scripts/benchmark_scraper.py --sites 100 --workers 30`.
 
 ## Important constraints

@@ -1,0 +1,259 @@
+# Evaluation Report: 101 Labelled Merchant Websites
+
+## 1. Summary
+
+MRIS was run on 101 real merchant websites that the team labelled by hand. Its routing decisions, risk flags and
+industry codes were compared with the labels.
+
+| Measure | Result | Comment |
+|---|---|---|
+| Sites fetched and assessed | 95 of 101 (94%) | 5 robots.txt unavailable, 1 timeout |
+| **False-negative rate** (risky sites MRIS would approve) | **3.6%** (2 of 55) | Priority metric: low, as intended |
+| Routing agreement with the labels | 63% | Disagreements are almost all extra reviews |
+| Share sent to human review | 90.5% (labels: 58%) | Too high: see section 5 |
+| MCC accuracy (exact code) | 45% | Many mix-ups between neighbouring codes |
+| NAICS accuracy (exact code) | 48% | Follows the MCC result (looked up from the same industry) |
+| Speed on the Groq free tier | about 9 s per site | Token limit, not the code: 100 sites in 60 s needs a paid tier |
+
+**Main findings**
+
+1. MRIS is **safe but over-cautious**. Only 2 risky sites were approved, but 33 sites that the reviewers approve were
+   sent to review.
+2. The extra reviews come from **false risk flags and missing policy text**, not from the confidence threshold. Changing
+   the threshold cannot fix them (see `triage_decision_engine.md` section 6.1).
+3. The weakest checks are **contact information** (precision 0.23), **delivery risk** (precision 0.44, recall 0.51) and
+   **restricted goods** (recall 0.14).
+4. **Industry confidence is over-confident.** Answers with confidence 0.9-1.0 have the right MCC only 56% of the time.
+
+## 2. Set-up
+
+| Item | Value |
+|---|---|
+| Labelled data | `data/List_100SItes_ManualData.csv`: 101 sites, labelled using `docs/labelling_guide.md` |
+| Label balance | 56 HUMAN_REVIEW, 45 NO_HUMAN_REVIEW. On the 95 fetched sites: 55 / 40 |
+| Run date | December 2026 |
+| Model | Groq `openai/gpt-oss-20b`, reasoning effort low, temperature 0, one call per site |
+| Settings | `config/config.yaml` as merged on `main`; confidence threshold 0.7, delivery limit 14 days, domain age 180 days |
+| Saved predictions | `data/eval_101_predictions.csv` (one row per site, as written by `results_to_dataframe`) |
+
+The first run hit the Groq rate limit for 24 sites. Those sites and two others (26 in all) were run again one at a
+time, and the saved predictions combine both runs. The rate-limit bug was fixed afterwards (pull request #16). The
+labels were corrected in a few places after the run (for example curiada.com), and all figures here use the corrected
+labels.
+
+**Reproduce the figures** (no crawling or LLM calls needed):
+
+```
+python scripts/eval_report.py data/List_100SItes_ManualData.csv data/eval_101_predictions.csv
+```
+
+**Run the whole evaluation again** (crawls and calls the LLM; about 15 minutes on the free tier):
+
+```
+python -m mris.eval.run_eval data/List_100SItes_ManualData.csv
+```
+
+Unless stated otherwise, the figures below are for the **95 fetched sites**. A site that cannot be fetched is always
+sent to review, so including it says nothing about the detection quality.
+
+## 3. Coverage
+
+| Fetch status | Sites |
+|---|---|
+| ok | 95 |
+| robots_unavailable | 5 (kmart.co.nz, swatch.com, dorothyperkins.com, bedbathandbeyond.com, reebok.com) |
+| timeout | 1 (forever21.com) |
+
+"robots_unavailable" means the site's robots.txt could not be read, usually because bot protection blocked it. MRIS does
+not crawl such sites and routes them to review.
+
+## 4. Routing
+
+| | Labels: review | Labels: no review |
+|---|---|---|
+| **MRIS: review** | 53 | 33 |
+| **MRIS: no review** | **2** (false negatives) | 7 |
+
+- **False-negative rate 3.6%** (2 of 55 risky sites).
+- **Routing agreement 63%** (60 of 95).
+
+**The two missed risky sites**
+
+| Site | Label | Why MRIS missed it |
+|---|---|---|
+| marksandspencer.com | Restricted goods (wine, alcohol) | Classified as clothing with confidence 0.9 and no flags. The wine shop is on pages the crawler did not reach. |
+| internationaljock.com | Delayed delivery | Delivery judged fine with confidence 0.9. The crawled text did not contain the slow delivery times the reviewer found. |
+
+In both cases MRIS was confident and raised no flag. The evidence was on the site but not in the text MRIS read, so
+these are crawl coverage problems.
+
+## 5. Why 90% of sites go to review
+
+Review causes on the 95 fetched sites (a site can have several):
+
+| Cause | Sites |
+|---|---|
+| Low LLM confidence | 69 |
+| No refund policy found (rule) | 44 |
+| Missing Terms of Service (rule) | 33 |
+| Missing contact information (rule) | 30 |
+| Inconclusive LLM answer | 26 |
+| Delivery risk (LLM) | 23 |
+| No delivery information found (rule) | 22 |
+| Ambiguous refund policy (LLM) | 16 |
+| Product / industry mismatch or unclear | 7 |
+| Invalid LLM output | 5 |
+| Restricted goods | 3 |
+
+For the **33 extra reviews** (MRIS reviews, the labels do not), 32 include low confidence, but **only 2 have no other
+cause**. The others also carry a delivery flag (14), a refund flag (16), an inconclusive answer (12), a missing-contact
+flag (7) or a missing-Terms flag (5) that the labels do not have. A lower confidence threshold therefore changes
+little. Of 40 routing settings tried, the best that keeps false negatives low cuts reviews from 90.5% to about 84%.
+Full analysis: `docs/triage_decision_engine.md` section 6.1.
+
+## 6. Risk flags
+
+| Flag | Decided by | Precision | Recall | F1 | TP / FP / FN |
+|---|---|---|---|---|---|
+| Missing Terms of Service | rules | 0.70 | 1.00 | 0.82 | 23 / 10 / 0 |
+| Ambiguous refund policy | rules + LLM | 0.58 | 0.88 | 0.70 | 35 / 25 / 5 |
+| Delayed delivery | rules + LLM | 0.44 | 0.51 | 0.48 | 20 / 25 / 19 |
+| Missing contact information | rules | 0.23 | 0.64 | 0.34 | 7 / 23 / 4 |
+| Restricted goods | rules + LLM | 0.25 | 0.14 | 0.18 | 1 / 3 / 6 |
+
+A false positive costs an extra review. A false negative can let a risky merchant through, unless another flag sends
+the site to review anyway (which is why the routing false-negative rate is much lower than the flag miss rates).
+
+**What goes wrong**
+
+- **Missing Terms of Service / contact information.** These are rules, so their errors are crawl coverage: the page or
+  the contact details exist but were not among the pages MRIS fetched (for example a contact form behind JavaScript,
+  or a "Help" page that is not linked from the home page). Some sites returned an almost empty page, for example a
+  bot-protection challenge, which counts as "ok" but lacks every policy (gymshark.com, harveynorman.com.au,
+  wayfair.ca). Contact information has the lowest precision of all flags.
+- **Ambiguous refund policy.** 12 of the 25 false flags come from the rule "no refund text found", where the policy
+  exists on a page that was not crawled. The other 13 come from the LLM. Most say "no return window stated" when the
+  window is on another page, and a few quote marketing text as evidence.
+- **Delayed delivery.** 19 of the 25 false flags are raised by the LLM, mostly at confidence 0.26-0.60 and with evidence
+  that is not a delivery time (delivery days of the week, free-shipping offers, a job advert). Only the cases where a
+  delivery time was extracted (for example "up to 8-10 weeks" for furniture) are well founded.
+- **Restricted goods.** 6 of the 7 labelled sites were missed. The restricted products (alcohol at supermarkets,
+  for example) are on category pages the crawler does not visit. The restricted-goods label of lidl.de should be
+  checked again.
+
+## 7. Industry classification (MCC / NAICS)
+
+| | Correct | Accuracy |
+|---|---|---|
+| MCC, exact code | 43 of 95 | 45% |
+| NAICS, exact code | 46 of 95 | 48% |
+
+Most common mix-ups (label → MRIS):
+
+| Label MCC | MRIS MCC | Sites | Comment |
+|---|---|---|---|
+| 5311 Department stores | 5399 Misc. general merchandise | 6 | Neighbouring codes; reviewers also find these hard to tell apart |
+| 5311 Department stores | none | 2 | LLM output invalid or "Other" |
+| 5719 Home furnishings | 5251 Hardware | 2 | |
+| 5816 Digital games | 5732 Electronics | 2 | Game stores selling consoles |
+| 5814 Fast food | 5812 Restaurants | 2 | Neighbouring codes |
+| 5942 Book stores | 5399 Misc. general merchandise | 2 | |
+| 5734 Computer software | 5732 Electronics | 2 | |
+
+About one error in five is between neighbouring codes for the same kind of business. Exact-code accuracy is the
+strict measure, and a merchant onboarding team would usually accept either code of such a pair. Examples are
+department store vs. general merchandise, and fast food vs. restaurant. Clearer category descriptions in
+`config/industries.yaml` for these pairs would help both the model and the reviewers.
+
+**Product / industry match.** None of the labelled sites is a mismatch, so precision and recall cannot be measured.
+MRIS reported "no match or unclear" for 12 sites, all with confidence 0. In these the crawled text was too thin: the
+model answered "Other or unclear", or there was no text to analyse. None is a real mismatch claim.
+
+## 8. Confidence reliability
+
+Do the confidence scores mean what they say? Accuracy per confidence band on the fetched sites:
+
+| Field | Confidence 0.9-1.0: sites, accuracy | Below 0.5: sites, accuracy | Brier score (lower is better) |
+|---|---|---|---|
+| Industry | 68, 56% | 13, 8% | 0.35 |
+| Product match | 80, 100% | 12, 0% | 0.01 |
+| Refund | 14, 100% | 24, 58% | 0.31 |
+| Delivery | 14, 93% | 34, 41% | 0.28 |
+| Restricted goods | 28, 89% | 54, **96%** | 0.56 |
+
+- **Refund and delivery:** high confidence is trustworthy. Low confidence correctly marks the uncertain answers.
+- **Industry:** over-confident. A calibration map (`run_eval --write-calibration`) would lower these scores to match
+  observed accuracy, but it should be fitted on a different labelled set than the one used to check it.
+- **Restricted goods:** the scores are reversed. Answers with confidence below 0.5 are 96% correct. For "no restricted
+  goods" answers the model reports the chance that restricted goods are sold (about 0.1), not how sure it is. The prompt
+  wording for `restricted_conf` should be fixed. This sends about one extra site to review.
+
+## 9. Results by industry
+
+By the labelled industry (fetched sites only). "Missed" = risky site sent to NO_HUMAN_REVIEW.
+
+| Industry | Sites | MCC correct | Label review | MRIS review | Missed |
+|---|---|---|---|---|---|
+| Clothing and accessories | 22 | 16 | 9 | 16 | 2 |
+| Department and general merchandise | 12 | 1 | 7 | 12 | 0 |
+| Consumer electronics and appliances | 10 | 7 | 5 | 10 | 0 |
+| Cosmetics and beauty products | 7 | 5 | 2 | 6 | 0 |
+| Grocery and food stores | 5 | 4 | 4 | 4 | 0 |
+| Computers and software (retail) | 4 | 2 | 3 | 4 | 0 |
+| Toys, hobbies and games | 4 | 1 | 4 | 4 | 0 |
+| Fast food and takeout | 3 | 0 | 2 | 3 | 0 |
+| Furniture and home furnishings | 3 | 3 | 2 | 3 | 0 |
+| Home decor and housewares | 3 | 0 | 3 | 3 | 0 |
+| Online marketplace or mixed general goods | 3 | 1 | 3 | 3 | 0 |
+| Pet supplies | 3 | 2 | 2 | 2 | 0 |
+| Books and music (physical) | 2 | 0 | 0 | 2 | 0 |
+| Digital games and apps | 2 | 0 | 1 | 2 | 0 |
+| Digital media (music, video, ebooks) | 2 | 0 | 2 | 2 | 0 |
+| Fitness clubs and gyms | 2 | 0 | 0 | 2 | 0 |
+| Hardware and home improvement | 2 | 0 | 1 | 2 | 0 |
+| 6 other industries with 1 site each | 6 | 1 | 5 | 6 | 0 |
+
+- Clothing and electronics, the largest groups, are classified well (73% and 70% exact MCC).
+- Department and general merchandise is almost always wrong (1 of 12). This is the 5311 / 5399 pair from section 7.
+- Most groups have only 1-4 sites, too few for conclusions per industry. The planned larger evaluation is needed
+  for that.
+
+## 10. Speed
+
+| Run | Sites | Time | Per site |
+|---|---|---|---|
+| Benchmark before the rate-limit fix (`docs/performance_testing.md`) | 100 | 243.5 s | 2.4 s, but 30 fetch failures and rate-limit failures |
+| Live check after the rate-limit fix, 6 parallel LLM calls | 15 | 134 s | 8.9 s, no failures |
+
+On the Groq free tier (8,000 tokens per minute) one site uses about 1,000-2,000 tokens. That limits throughput to
+roughly one site every 9 seconds, whatever the code does. The target of 100 sites in 60 seconds needs about 150,000
+tokens per minute, which means a paid tier or another provider. The same code runs 6 calls in parallel without
+waiting when the budget allows it.
+
+## 11. Limitations
+
+- **One labelled set.** The 101 sites were used both to evaluate and to check the threshold (with a 63 / 32 split). A
+  second, untouched labelled set is needed for a final, unbiased figure.
+- **Small groups.** Most industries have fewer than 5 sites. Restricted goods has 7 positive labels.
+- **No product mismatches** in the labels, so that check is not evaluated.
+- **Labels.** Each site was labelled by one reviewer. A few labels are questionable (lidl.de restricted goods,
+  toyco.co.nz industry 27 Hardware), and agreement between
+  reviewers has not been measured (`scripts/select_label_sites.py agreement`).
+- **One run.** LLM answers vary slightly between runs. Stability (`run_eval ... 3`) was not measured in this run.
+- **Mostly large retailers.** Large retailers use bot protection and many pages, which makes crawling harder than for
+  the typical small merchant.
+
+## 12. Recommended Next Steps
+
+In order of expected effect on the review share, without raising the false-negative rate:
+
+1. **Crawl coverage of policy pages.** Find refund, shipping, contact and Terms pages through footer links, sitemap.xml
+   and common paths (`/returns`, `/shipping`, `/contact`). This addresses most false refund, contact and Terms flags, and
+   both missed sites.
+2. **Delivery risk only from facts.** Raise the flag only when a delivery time over the limit, or pre-orders without
+   dates, are extracted. Otherwise treat the answer as uncertain.
+3. **Fix the `restricted_conf` wording** in the prompt (certainty of the answer, not the probability of restricted goods).
+4. **Clarify neighbouring industry codes** (5311 / 5399, 5812 / 5814, 5732 / 5734) in `config/industries.yaml`.
+5. **Label a second set** (the 48 remaining test sites) and use it for the final figures and the confidence calibration.
+
+After changes 1-3, run this evaluation again with the same command and compare with this report.
