@@ -10,6 +10,21 @@ Tanziyabanu Sarfaraj Pathan
 
 ---
 
+## Contents
+
+- [In short](#in-short)
+- [1. Business understanding](#1-business-understanding): problem, objectives, related work
+- [2. Data understanding](#2-data-understanding): sources and the labelled benchmark
+- [3. Data preparation](#3-data-preparation): crawling, cleaning and rules
+- [4. Modelling](#4-modelling): model choice, triage framework, confidence, validation plan
+- [5. Evaluation](#5-evaluation): routing, risk flags, industry, speed
+- [6. Discussion](#6-discussion): interpretation and limitations
+- [7. Deployment and implementation](#7-deployment-and-implementation)
+- [8. Conclusion](#8-conclusion): summary, future work, final thoughts
+- [References](#references)
+
+---
+
 ## In short
 
 Before a payment provider accepts a new merchant, an analyst opens the merchant's website and checks it: can
@@ -129,7 +144,8 @@ were kept, so those sites still count as MRIS errors.
 Each website goes through the same steps (Figure 1).
 
 ![MRIS pipeline](figures/fig1_pipeline.png)
-*Figure 1. The MRIS pipeline. Every step except the LLM call is deterministic.*
+*Figure 1. The MRIS pipeline. Rules settle everything that can be checked directly; the LLM, called once per
+site with all its questions together, handles only what needs reading the text.*
 
 1. **URL checks.** Normalise the URL and refuse private network addresses (protection against requests to internal
    systems).

@@ -47,27 +47,29 @@ def _bars(ax, x, heights, width, color, labels):
 
 def pipeline():
     steps = [("Merchant URLs", "CSV, API or dashboard"), ("Crawler", "home + policy pages,\nrobots.txt, limits"),
-             ("Cleaning", "visible text,\nrelevant passages"), ("Rules", "checkout, gateways,\nTerms, contact"),
-             ("LLM (one call)", "industry, refund,\ndelivery, restricted"), ("Checks", "evidence, facts,\nconfidence"),
-             ("Decision engine", "HUMAN_REVIEW or\nNO_HUMAN_REVIEW")]
-    fig, ax = plt.subplots(figsize=(15, 3.1))
-    ax.set_xlim(0, len(steps) * 2.1)
+             ("Cleaning", "visible text,\nrelevant passages"),
+             ("Rules", "checkout, gateways,\nTerms page, contact,\nrefund page present?"),
+             ("LLM", "one call per site:\nindustry, refund wording,\ndelivery, restricted goods"),
+             ("Checks", "evidence, facts,\nconfidence"), ("Decision engine", "HUMAN_REVIEW or\nNO_HUMAN_REVIEW")]
+    fig, ax = plt.subplots(figsize=(16, 3.1))
+    ax.set_xlim(0, len(steps) * 2.25)
     ax.set_ylim(0, 2.2)
     ax.axis("off")
     for i, (name, detail) in enumerate(steps):
-        x = 0.1 + i * 2.1
+        x = 0.1 + i * 2.25
         llm = name.startswith("LLM")
-        ax.add_patch(FancyBboxPatch((x, 0.45), 1.8, 1.25, boxstyle="round,pad=0.02,rounding_size=0.08",
+        ax.add_patch(FancyBboxPatch((x, 0.45), 1.95, 1.25, boxstyle="round,pad=0.02,rounding_size=0.08",
                                     facecolor="#e6f0fc" if not llm else "#fde7dc",
                                     edgecolor=BLUE if not llm else ORANGE, linewidth=1.5))
-        ax.text(x + 0.9, 1.42, name, ha="center", va="center", fontsize=10, fontweight="bold")
-        ax.text(x + 0.9, 0.85, detail, ha="center", va="center", fontsize=8.4, color=TEXT2)
+        ax.text(x + 0.975, 1.42, name, ha="center", va="center", fontsize=10, fontweight="bold")
+        ax.text(x + 0.975, 0.9, detail, ha="center", va="center", fontsize=8.4, color=TEXT2, linespacing=1.35)
         if i < len(steps) - 1:
-            ax.annotate("", xy=(x + 2.08, 1.07), xytext=(x + 1.82, 1.07),
+            ax.annotate("", xy=(x + 2.23, 1.07), xytext=(x + 1.97, 1.07),
                         arrowprops=dict(arrowstyle="-|>", color=TEXT2, lw=1.4))
     ax.text(0.1, 2.05, "MRIS pipeline: one site from URL to routing decision", fontsize=14, fontweight="bold")
-    ax.text(0.1, 0.12, "Deterministic steps in blue; the single LLM call per site in orange. The code, not the model, "
-            "makes the final decision.", fontsize=9.5, color=TEXT2)
+    ax.text(0.1, 0.12, "Deterministic steps in blue. Orange: one LLM request per site that asks all four questions "
+            "together (saves tokens and time). The code, not the model, makes the final decision.",
+            fontsize=9.5, color=TEXT2)
     fig.savefig(OUT / "fig1_pipeline.png")
     plt.close(fig)
 
