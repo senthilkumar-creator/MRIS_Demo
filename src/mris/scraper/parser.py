@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from typing import Dict, List
+from typing import Dict, Iterable, List, Optional, Set
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
@@ -44,6 +44,18 @@ def get_domain(url: str) -> str:
     except ValueError:
         return ""
     return host.removeprefix("www.")
+
+
+def site_roots(*urls: str) -> Set[str]:
+    """The merchant's site names (host without "www."), from the URL given and the home page it redirected to."""
+    return {d for d in (get_domain(u) for u in urls) if d}
+
+
+def on_site(url: str, roots: Iterable[str]) -> bool:
+    """True if the URL is on the merchant's site: the same host with or without "www.", or a subdomain of it
+    such as help.example.com. A root is a full host name, never a bare suffix such as co.uk."""
+    host = get_domain(url)
+    return bool(host) and any(host == r or host.endswith("." + r) for r in roots)
 
 
 def is_valid_url(url: str) -> bool:
@@ -88,15 +100,19 @@ def _link_score(kind: str, text: str, href: str) -> float:
     return score
 
 
-def find_page_links(html: str, base_url: str, max_per_type: int = 1) -> Dict[str, List[str]]:
-    """Discover only same-host public policy, contact and checkout links.
+def find_page_links(html: str, base_url: str, max_per_type: int = 1,
+                    roots: Optional[Iterable[str]] = None) -> Dict[str, List[str]]:
+    """Discover only same-site public policy, contact and checkout links.
+
+    roots: the merchant's site names (see site_roots); default: the base URL's host without "www.".
+    Links to the same host with or without "www." and to its subdomains (help., support.) count as same-site.
 
     Every link is scored for every page type and the best-scoring links win, so a dedicated
     "Return Policy" link beats a "Shipping and returns" link that happens to appear first.
     Each URL is used for one page type only, so no page is fetched twice.
     """
     soup = BeautifulSoup(html, "lxml")
-    base_host = (urlsplit(base_url).hostname or "").lower()
+    roots = set(roots) if roots else site_roots(base_url)
     scores: Dict[str, Dict[str, float]] = {kind: {} for kind in PAGE_KEYWORDS}
     order: Dict[str, int] = {}                         # first position on the page, to break ties
     for anchor in soup.find_all("a", href=True):
@@ -104,7 +120,7 @@ def find_page_links(html: str, base_url: str, max_per_type: int = 1) -> Dict[str
         if not href or href.lower().startswith(("mailto:", "tel:", "javascript:", "data:", "#")):
             continue
         absolute = normalize_url(urljoin(base_url, href))
-        if not is_valid_url(absolute) or (urlsplit(absolute).hostname or "").lower() != base_host:
+        if not is_valid_url(absolute) or not on_site(absolute, roots):
             continue
         order.setdefault(absolute, len(order))
         text = anchor.get_text(" ", strip=True)
@@ -134,6 +150,31 @@ def find_page_links(html: str, base_url: str, max_per_type: int = 1) -> Dict[str
                 found[kind] = picks
                 taken.update(picks)
     return found
+
+
+# Paths commonly used for policy pages, most common first; tried only for page types no link led to.
+COMMON_PATHS: Dict[str, List[str]] = {
+    "terms": ["/terms", "/terms-of-service", "/policies/terms-of-service"],
+    "refund": ["/returns", "/policies/refund-policy", "/return-policy"],
+    "shipping": ["/shipping", "/policies/shipping-policy"],
+    "contact": ["/contact-us", "/contact"],
+}
+# Words the title or main heading of a dedicated page contains.
+HEADING_WORDS: Dict[str, List[str]] = {
+    "terms": ["terms", "conditions"],
+    "refund": ["return", "refund"],
+    "shipping": ["shipping", "delivery"],
+    "contact": ["contact"],
+}
+
+
+def heading_names(html: str, kind: str) -> bool:
+    """True if the page's <title> or <h1> names the page type ("Terms of Service", "Contact Us"). Used for pages
+    found by guessing a path: many sites answer every path with their home page or an app shell."""
+    soup = BeautifulSoup(html, "lxml")
+    heads = [t.get_text(" ", strip=True) for t in soup.find_all(["title", "h1"], limit=4)]
+    label = " ".join(heads).lower()
+    return any(_has_word(word, label) or word + "s" in label for word in HEADING_WORDS.get(kind, []))
 
 
 def visible_text(html: str) -> str:

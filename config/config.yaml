@@ -5,6 +5,11 @@ fetch:
   retries: 2
   max_concurrent_sites: 10       # tune in Phase 4 (try 10 / 30 / 50)
   max_pages_per_site: 6          # home + up to 5 linked pages
+  extra_pages_per_site: 2        # policy pages (terms / refund / shipping / contact) still missing: look for them
+                                 # in links on the pages already fetched (help, contact pages); 0 = off
+  guess_policy_paths: 4          # policy pages still missing after that: try up to this many common paths
+                                 # (/terms, /returns, /shipping, /contact-us, ...); a guessed page counts only if
+                                 # its title or heading names the page type; 0 = off
   max_concurrent_per_host: 2     # protect each merchant host
   max_concurrent_domain_age: 8  # RDAP lookups use separate slots
   min_host_interval_seconds: 0.5 # pace requests to the same host

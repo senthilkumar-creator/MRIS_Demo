@@ -21,7 +21,9 @@ The first run installs the minimal server packages automatically into a project 
 ## What works now
 
 - Paste a URL list or upload CSV/TXT; one-click scraper or existing risk assessment
-- Crawls merchant home, Terms, refund, shipping, contact and checkout links on the same host
+- Crawls merchant home, Terms, refund, shipping, contact and checkout pages on the merchant's site (with or without
+  `www.`, and help / support subdomains); looks one level deeper and tries a few common paths for policy pages
+  the home page does not link
 - Extracts visible text, raw HTML previews and inline/external-script metadata
 - Optionally fetches up to 3 same-origin JavaScript files per site without executing them
 - URL validation, DNS/private network screening, robots.txt, retries, rate limits and capped downloads
