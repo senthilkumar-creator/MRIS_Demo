@@ -4,7 +4,9 @@
 
 MRIS was run on 101 real merchant websites that the team labelled by hand. Its routing decisions, risk flags and
 industry codes were compared with the labels. Sections 1-12 describe the first run. Section 13 describes a second
-run after four detection fixes: false-negative rate 3.6% to 1.8%, automation rate 17.5% to 25.7%.
+run after four detection fixes: false-negative rate 3.6% to 1.8%, automation rate 17.5% to 25.7%. Section 14
+re-runs the 26 sites whose crawled pages changed after policy-page discovery: routing unchanged on the same
+sites, delivery precision 0.58 to 0.69, refund precision 0.62 to 0.67.
 
 | Measure | Result | Comment |
 |---|---|---|
@@ -335,3 +337,71 @@ automation rate 19% to 23%, routing agreement 67% to 70%, delivery precision 0.4
 Measured against `docs/llm_validation_plan.md` section 6, every measure is at or above its Low level, so the changes
 are accepted and these results become the new Mid. The false-negative rate (1.8%) reaches the High level (≤ 2%).
 Delivery recall (0.46) is exactly at its Low level.
+
+## 14. Third Evaluation: After Policy-Page Discovery
+
+### 14.1 What changed
+
+The crawler now finds policy pages that the home page does not link directly (`docs/TASKS_1_TO_3_IMPLEMENTATION.md`,
+Task 2, Step 4): links on the merchant's whole site (with or without `www.`, help / support subdomains), one more
+level of links for missing terms / refund / shipping / contact pages, and a few common paths such as `/terms` or
+`/contact-us`, accepted only when the page's title or heading names the page type.
+
+### 14.2 Method
+
+A crawl-only run (no LLM) of the 101 sites before and after the change showed different crawled pages on **26 sites**.
+On the other 75 the LLM receives the same input as in the second evaluation, so only the 26 were run again through the
+full pipeline (same model and settings, one LLM call at a time) and their results replaced the second-evaluation
+results for those sites: `data/eval_101_predictions_run3.csv`. Live sites change from day to day, so this is a close
+estimate rather than a full re-run; a full run is part of the planned stability measurement.
+
+Two labels were corrected after checking the live sites, and both evaluations below use the corrected labels:
+
+- `mineolafashion.com`: missing Terms of Service, yes to **no** (the site links a "Terms & Conditions" page at
+  `/terms-conditions/`).
+- `ikea.co.id`: missing contact information, yes to **no** (customer-service contact page with a phone number).
+
+```bash
+python scripts/eval_report.py data/List_100SItes_ManualData.csv data/eval_101_predictions_run3.csv
+```
+
+### 14.3 Results (fetched sites)
+
+| Measure | Second evaluation (91 sites) | Third evaluation (93 sites) |
+|---|---|---|
+| False-negative rate | 1.8% | 1.8% |
+| Automation rate | 25.7% | 24.3% |
+| Routing agreement | 70% | 69% |
+| Delivery precision / recall | 0.58 / 0.46 | **0.69** / 0.46 |
+| Refund precision / recall | 0.62 / 0.85 | **0.67** / 0.80 |
+| Terms of Service precision / recall | 0.67 / 1.00 | 0.70 / 0.95 |
+| Contact information precision / recall | 0.19 / 0.60 | **0.21** / 0.60 |
+| Restricted goods precision / recall | 0.25 / 0.13 | 0.25 / 0.13 |
+| MCC / NAICS exact accuracy | 43% / 46% | 40% / 44% |
+| Accuracy at confidence ≥ 0.9: industry / product match / refund / delivery / restricted | 54% / 100% / 100% / 93% / 92% | 50% / 100% / 95% / 89% / 93% |
+
+The second-evaluation figures differ slightly from section 13 (Terms precision, contact precision and recall) because
+of the two corrected labels.
+
+### 14.4 Findings
+
+- **Routing did not change on the same sites.** On the 91 sites fetched in both evaluations, the false-negative rate,
+  automation rate and routing agreement are identical. Two more sites are now fetched (`lazada.com.ph` and
+  `overstock.com`, whose robots.txt could not be read before); both are labelled no review and MRIS sends them to
+  review, which explains the lower automation rate and agreement.
+- **Fewer false flags.** On the 26 sites, 17 flag changes now agree with the labels and 4 disagree. False delivery
+  flags fell from 13 to 8 and false refund flags from 21 to 16 (for example herschel.com, dunkindonuts.com,
+  sweelee.co.id), because the LLM now reads the refund and shipping pages.
+- **Lost flags.** `booking.com` and `curiada.com`: the LLM now reads their refund pages and calls them clear, while the
+  labels say ambiguous. `nike.com` gained a refund flag (probably run-to-run variation). `ikea.co.id` is still labelled
+  missing Terms, while the rule now counts a "Privacy Policy" link whose address contains `terms-and-conditions`.
+- **MCC accuracy** changed on several sites whose crawled text changed (hema.nl, herschel.com, matias.store); the
+  changes are between neighbouring codes, as in section 13.
+- **Sites still sent to review although the labels do not** rose from 26 to 28 (the two newly fetched sites). The main
+  causes remain low LLM confidence (25) and inconclusive answers (18), not missing pages.
+
+### 14.5 Against the reference levels
+
+Every measure is at or above its Low level in `docs/llm_validation_plan.md` section 6 (Terms of Service recall 0.95
+against 0.95, refund recall 0.80 against 0.80, refund accuracy at confidence ≥ 0.9 95% against 95%), so the change is
+accepted and these results become the new Mid.

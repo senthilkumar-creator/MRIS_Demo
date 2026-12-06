@@ -140,7 +140,7 @@ other targets (for example a sponsor's, later) can be compared with the same mea
 | Level | Meaning | How it is set |
 |---|---|---|
 | **High** | Goal for a production-ready system | Cost of errors and good practice (section 6.4) |
-| **Mid** | What MRIS achieves now | Latest accepted evaluation; currently the second 101-site evaluation, after the detection fixes (December 2026, 91 fetched sites, `docs/evaluation_report.md` section 13) |
+| **Mid** | What MRIS achieves now | Latest accepted evaluation; currently the third evaluation, after policy-page discovery (December 2026, 93 fetched sites, `docs/evaluation_report.md` section 14) |
 | **Low** | Minimum acceptable; a result below it is a regression | Mid made worse by about the run-to-run variation: 5 percentage points, or 0.05 for precision and recall. The false-negative rate's Low is fixed at 5%. |
 
 A change to the prompt, model or settings must keep every measure at or above **Low**. When a change is accepted,
@@ -151,8 +151,8 @@ its results become the new **Mid**, and Low moves with it.
 | Measure | Better | High | Mid | Low |
 |---|---|---|---|---|
 | False-negative rate (risky sites approved) | lower | ≤ 2% | 1.8% | ≤ 5% |
-| Automation rate (low-risk sites approved without review) | higher | ≥ 50% | 25.7% | ≥ 20.7% |
-| Routing agreement with the labels | higher | ≥ 75% | 70% | ≥ 65% |
+| Automation rate (low-risk sites approved without review) | higher | ≥ 50% | 24.3% | ≥ 19.3% |
+| Routing agreement with the labels | higher | ≥ 75% | 69% | ≥ 64% |
 
 ### 6.2 Risk flags
 
@@ -160,20 +160,20 @@ High for every flag: recall ≥ 0.80 and precision ≥ 0.60.
 
 | Flag | Mid recall | Low recall | Mid precision | Low precision |
 |---|---|---|---|---|
-| Missing Terms of Service | 1.00 | 0.95 | 0.70 | 0.65 |
-| Ambiguous refund policy | 0.85 | 0.80 | 0.62 | 0.57 |
-| Delayed delivery | 0.46 | 0.41 | 0.58 | 0.53 |
-| Missing contact information | 0.64 | 0.59 | 0.22 | 0.17 |
+| Missing Terms of Service | 0.95 | 0.90 | 0.70 | 0.65 |
+| Ambiguous refund policy | 0.80 | 0.75 | 0.67 | 0.62 |
+| Delayed delivery | 0.46 | 0.41 | 0.69 | 0.64 |
+| Missing contact information | 0.60 | 0.55 | 0.21 | 0.16 |
 | Restricted goods | 0.13 | 0.08 | 0.25 | 0.20 |
 
 ### 6.3 Industry and confidence
 
 | Measure | High | Mid | Low |
 |---|---|---|---|
-| MCC exact accuracy | ≥ 70% | 43% | ≥ 38% |
-| NAICS exact accuracy | ≥ 70% | 46% | ≥ 41% |
-| Accuracy of answers with confidence ≥ 0.9: industry | ≥ 85% | 54% | ≥ 49% |
-| Same, for product match / refund / delivery / restricted goods | ≥ 85% | 100% / 100% / 93% / 92% | ≥ 95% / 95% / 88% / 87% |
+| MCC exact accuracy | ≥ 70% | 40% | ≥ 35% |
+| NAICS exact accuracy | ≥ 70% | 44% | ≥ 39% |
+| Accuracy of answers with confidence ≥ 0.9: industry | ≥ 85% | 50% | ≥ 45% |
+| Same, for product match / refund / delivery / restricted goods | ≥ 85% | 100% / 95% / 89% / 93% | ≥ 95% / 90% / 84% / 88% |
 
 **Measured without levels yet**
 
@@ -208,7 +208,10 @@ High for every flag: recall ≥ 0.80 and precision ≥ 0.60.
 **History of Mid.** First evaluation (December 2026, 95 fetched sites): false-negative rate 3.6%, automation rate
 17.5%, routing agreement 63%. The detection fixes described in `evaluation_report.md` section 13 kept every measure
 at or above that run's Low levels, so the second evaluation became Mid. The false-negative rate (1.8%) reaches the
-High level.
+High level. Policy-page discovery in the crawler (section 14 of the report) kept every measure at or above those Low
+levels, so the third evaluation became Mid; two labels were corrected after checking the live sites. Its automation
+rate and agreement are lower only because two more sites are now fetched; on the same 91 sites routing is unchanged,
+while delivery and refund precision rose.
 
 ## 7. Procedure
 
@@ -291,8 +294,9 @@ Each reported evaluation states:
 | First evaluation and report | Done (`evaluation_report.md`) |
 | Threshold evaluated on labelled data | Done (`triage_decision_engine.md` section 6.1) |
 | Second evaluation after detection fixes | Done (`evaluation_report.md` section 13) |
+| Third evaluation after policy-page discovery | Done (`evaluation_report.md` section 14; 26 changed sites re-run) |
 | Labeller agreement on the double-check set | Open |
 | Test set labelled and evaluated | Open |
 | Stability over 3 runs | Open (budget) |
 | Confidence calibration fitted and checked | Open (needs the test set) |
-| Reference levels defined (section 6) | Done; Mid from the second evaluation |
+| Reference levels defined (section 6) | Done; Mid from the third evaluation |
