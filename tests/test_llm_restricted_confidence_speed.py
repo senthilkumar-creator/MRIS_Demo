@@ -285,3 +285,11 @@ def test_confirmed_sale_without_category_uses_the_keyword_matches():
     j = checked(hits=hits, restricted_categories=[]).restricted_goods
     assert j.value is True and j.reason == "restricted: Cannabis and CBD (category from keyword matches)"
     assert checked(restricted_categories=[]).restricted_goods.reason == ""          # no matches: no category
+
+
+def test_prompt_defines_restricted_conf_as_certainty_not_probability():
+    # Evaluation on 101 sites: "no restricted goods" answers came back with confidence ~0.1 (the model gave the
+    # chance of restricted goods), so correct answers were sent to review as low confidence.
+    msg = build_messages("TEXT", ["restricted"])[-1]["content"]
+    assert "restricted_conf: how sure you are of your restricted_goods answer" in msg
+    assert "not the chance that restricted goods are sold" in msg

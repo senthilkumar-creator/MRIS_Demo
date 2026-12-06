@@ -125,7 +125,10 @@ The check has a rule half and an LLM half, because the text sent to the model is
    3 short snippets (8 in total).
 2. **LLM**: the snippets are added to the prompt as "Keyword matches elsewhere on the site" with the instruction
    that a mention, a ban or a warning is not a sale. The model returns `restricted_goods`, `restricted_conf`,
-   `restricted_categories` (ids from the config) and `restricted_evidence`.
+   `restricted_categories` (ids from the config) and `restricted_evidence`. The prompt defines
+   `restricted_conf` as the model's certainty about its answer, not the chance that restricted goods are sold.
+   Without that sentence the 101-site evaluation got about 0.1 for most correct "no restricted goods" answers,
+   which sent them to review as low confidence (`docs/evaluation_report.md` section 8).
 3. **Code** (`llm/judgements.py`):
    - confirmed categories give the reason `prohibited: ...` or `restricted: ...` (policy from the config) with
      the quote;
