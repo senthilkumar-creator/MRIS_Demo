@@ -46,7 +46,11 @@ decision:
                                  # sites: see docs/triage_decision_engine.md section 6.1)
   domain_age_days_threshold: 180
   review_on_young_domain: true   # the proposal example routes young domains to review; set false to only note them
+  review_on_unknown_industry: true # industry "Other or unclear" (no MCC) -> HUMAN_REVIEW; missing delivery
+                                 # information is flagged for it in any case (it may ship goods)
   max_delivery_days: 14          # stated delivery time above this (in days) = delivery timeline risk
+  delivery_risk_needs_facts: true # LLM delivery risk without a long delivery time or undated pre-orders = unknown
+                                 # (human review, no flag) instead of a delivery flag
   evidence_check: true           # check the model's quotes against the page and decide refund / delivery from facts
   unverified_confidence_cap: 0.5 # confidence when evidence is not on the page or verdict and facts disagree
   restricted_min_hits: 3         # this many restricted-goods keyword matches, if the model does not confirm them,

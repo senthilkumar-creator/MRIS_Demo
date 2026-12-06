@@ -111,7 +111,11 @@ Cross-check: if the page itself states a return window ("returns accepted within
 | `preorder`, `preorder_dates_given` | Pre-order or backorder items, and whether they have ship dates |
 
 Decision rules: pre-orders without dates -> **risk**; `delivery_days_max` above `decision.max_delivery_days`
-(default 14) -> **risk**; otherwise **no risk**. If no time is stated, the model's verdict is used. When the
+(default 14) -> **risk**; otherwise **no risk**. If no time is stated, a "no risk" verdict from the model is used,
+but a "risk" verdict becomes **unknown**: the site goes to human review as an inconclusive delivery judgement, and no
+delivery flag is raised. In the 101-site evaluation such verdicts were wrong 15 times out of 18. Their evidence was
+often not a delivery time at all (delivery weekdays, free-shipping offers). Set `decision.delivery_risk_needs_facts:
+false` to use the model's verdict again. When the
 site has no delivery text at all, the question is not asked; the existing rule then flags "no delivery
 information" for industries marked `physical` in the table.
 
@@ -125,7 +129,10 @@ The check has a rule half and an LLM half, because the text sent to the model is
    3 short snippets (8 in total).
 2. **LLM**: the snippets are added to the prompt as "Keyword matches elsewhere on the site" with the instruction
    that a mention, a ban or a warning is not a sale. The model returns `restricted_goods`, `restricted_conf`,
-   `restricted_categories` (ids from the config) and `restricted_evidence`.
+   `restricted_categories` (ids from the config) and `restricted_evidence`. The prompt defines
+   `restricted_conf` as the model's certainty about its answer, not the chance that restricted goods are sold.
+   Without that sentence the 101-site evaluation got about 0.1 for most correct "no restricted goods" answers,
+   which sent them to review as low confidence (`docs/evaluation_report.md` section 8).
 3. **Code** (`llm/judgements.py`):
    - confirmed categories give the reason `prohibited: ...` or `restricted: ...` (policy from the config) with
      the quote;
@@ -188,10 +195,11 @@ The models gave different answers on some sites; which is more accurate can only
 (`scripts/llm_benchmark.py --labels`).
 
 **The real limit is the provider's token budget, not call time.** The Groq key used for testing allows
-8,000 tokens per minute and 1,000 requests per day (`x-ratelimit-*` response headers). At about 2,400 tokens
-per site that is roughly 3 sites per minute and at most 1,000 sites per day, so the 100-sites-per-minute and
-10,000-site targets need a paid tier or a different provider. Calls are counted by tokens actually used, not by
-`max_tokens`.
+8,000 tokens per minute, 1,000 requests per day (`x-ratelimit-*` response headers) and 200,000 tokens per day
+(reported only in the HTTP 429 message). At about 2,000 tokens per site that is roughly 4 sites per minute and
+only about **100 sites per day**: the daily token limit is the binding one (two full 101-site evaluations in one day
+exceeded it). The 100-sites-per-minute and 10,000-site targets need a paid tier or a different provider. Calls are
+counted by tokens actually used, not by `max_tokens`.
 
 What the code does:
 
@@ -203,6 +211,10 @@ What the code does:
   reports. HTTP 429 answers are retried after `retry-after` (up to 60 s, at most 4 times) without using up the
   normal attempts. Measured on the Groq free tier: 15 sites with 6 parallel calls, no 429 failures (before the
   fix, 24 of 101 sites failed).
+- **Daily limit** (`llm/client.py`): a 429 whose message names a per-day quota ("tokens per day (TPD)" or
+  "requests per day (RPD)") is not retried. The client remembers it until `retry-after` has passed, so the
+  remaining sites of the batch fail at once with the reason "daily limit of the LLM provider reached; try again in
+  about N min" instead of each calling the server and failing in turn. The sites go to human review as usual.
 - **Answer cache** (`llm/cache.py`): answers are stored under a hash of model + messages, so an unchanged site
   is not sent again (`llm.cache_enabled` or `MRIS_LLM_CACHE=1`, `cache_ttl_days`). Off by default, because
   stability runs must call the model every time.

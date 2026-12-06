@@ -140,8 +140,8 @@ other targets (for example a sponsor's, later) can be compared with the same mea
 | Level | Meaning | How it is set |
 |---|---|---|
 | **High** | Goal for a production-ready system | Cost of errors and good practice (section 6.4) |
-| **Mid** | What MRIS achieves now | Latest accepted evaluation; currently the first 101-site evaluation (December 2026, fetched sites, `docs/evaluation_report.md`) |
-| **Low** | Minimum acceptable; a result below it is a regression | Mid made worse by about the run-to-run variation: 5 percentage points, or 0.05 for precision and recall |
+| **Mid** | What MRIS achieves now | Latest accepted evaluation; currently the second 101-site evaluation, after the detection fixes (December 2026, 91 fetched sites, `docs/evaluation_report.md` section 13) |
+| **Low** | Minimum acceptable; a result below it is a regression | Mid made worse by about the run-to-run variation: 5 percentage points, or 0.05 for precision and recall. The false-negative rate's Low is fixed at 5%. |
 
 A change to the prompt, model or settings must keep every measure at or above **Low**. When a change is accepted,
 its results become the new **Mid**, and Low moves with it.
@@ -150,9 +150,9 @@ its results become the new **Mid**, and Low moves with it.
 
 | Measure | Better | High | Mid | Low |
 |---|---|---|---|---|
-| False-negative rate (risky sites approved) | lower | ≤ 2% | 3.6% | ≤ 5% |
-| Automation rate (low-risk sites approved without review) | higher | ≥ 50% | 17.5% | ≥ 12.5% |
-| Routing agreement with the labels | higher | ≥ 75% | 63% | ≥ 58% |
+| False-negative rate (risky sites approved) | lower | ≤ 2% | 1.8% | ≤ 5% |
+| Automation rate (low-risk sites approved without review) | higher | ≥ 50% | 25.7% | ≥ 20.7% |
+| Routing agreement with the labels | higher | ≥ 75% | 70% | ≥ 65% |
 
 ### 6.2 Risk flags
 
@@ -161,19 +161,19 @@ High for every flag: recall ≥ 0.80 and precision ≥ 0.60.
 | Flag | Mid recall | Low recall | Mid precision | Low precision |
 |---|---|---|---|---|
 | Missing Terms of Service | 1.00 | 0.95 | 0.70 | 0.65 |
-| Ambiguous refund policy | 0.88 | 0.83 | 0.58 | 0.53 |
-| Delayed delivery | 0.51 | 0.46 | 0.44 | 0.39 |
-| Missing contact information | 0.64 | 0.59 | 0.23 | 0.18 |
-| Restricted goods | 0.14 | 0.09 | 0.25 | 0.20 |
+| Ambiguous refund policy | 0.85 | 0.80 | 0.62 | 0.57 |
+| Delayed delivery | 0.46 | 0.41 | 0.58 | 0.53 |
+| Missing contact information | 0.64 | 0.59 | 0.22 | 0.17 |
+| Restricted goods | 0.13 | 0.08 | 0.25 | 0.20 |
 
 ### 6.3 Industry and confidence
 
 | Measure | High | Mid | Low |
 |---|---|---|---|
-| MCC exact accuracy | ≥ 70% | 45% | ≥ 40% |
-| NAICS exact accuracy | ≥ 70% | 48% | ≥ 43% |
-| Accuracy of answers with confidence ≥ 0.9: industry | ≥ 85% | 56% | ≥ 51% |
-| Same, for product match / refund / delivery / restricted goods | ≥ 85% | 100% / 100% / 93% / 89% | ≥ 95% / 95% / 88% / 84% |
+| MCC exact accuracy | ≥ 70% | 43% | ≥ 38% |
+| NAICS exact accuracy | ≥ 70% | 46% | ≥ 41% |
+| Accuracy of answers with confidence ≥ 0.9: industry | ≥ 85% | 54% | ≥ 49% |
+| Same, for product match / refund / delivery / restricted goods | ≥ 85% | 100% / 100% / 93% / 92% | ≥ 95% / 95% / 88% / 87% |
 
 **Measured without levels yet**
 
@@ -205,10 +205,10 @@ High for every flag: recall ≥ 0.80 and precision ≥ 0.60.
 - Below Low on any measure: the change is not accepted until the cause is understood. For the false-negative rate this
   applies to every new missed site, even within Low.
 
-**Work since the first evaluation.** A second run with three fixes (restricted-goods confidence wording, delivery
-risk only from facts, review for unknown industries) is being completed. On the 63 sites assessed so far it kept
-the false-negative rate at 0% and raised delivery precision from 0.50 to 0.64. Restricted-goods confidence now
-behaves as a confidence (Brier score 0.59 to 0.14).
+**History of Mid.** First evaluation (December 2026, 95 fetched sites): false-negative rate 3.6%, automation rate
+17.5%, routing agreement 63%. The detection fixes described in `evaluation_report.md` section 13 kept every measure
+at or above that run's Low levels, so the second evaluation became Mid. The false-negative rate (1.8%) reaches the
+High level.
 
 ## 7. Procedure
 
@@ -254,7 +254,7 @@ Raw confidence ranks answers but is not a probability. Once the test set is labe
 3. evaluate the threshold again with calibrated scores, using the method of `triage_decision_engine.md`
    section 6.1.
 
-The industry field needs this most: answers with confidence 0.9 or more are right only 56% of the time.
+The industry field needs this most: answers with confidence 0.9 or more are right only 54-56% of the time (both evaluations).
 
 ## 8. Reporting
 
@@ -290,9 +290,9 @@ Each reported evaluation states:
 | Development set labelled (101 sites) | Done |
 | First evaluation and report | Done (`evaluation_report.md`) |
 | Threshold evaluated on labelled data | Done (`triage_decision_engine.md` section 6.1) |
-| Second evaluation after detection fixes | In progress (63 of 95 fetched sites) |
+| Second evaluation after detection fixes | Done (`evaluation_report.md` section 13) |
 | Labeller agreement on the double-check set | Open |
 | Test set labelled and evaluated | Open |
 | Stability over 3 runs | Open (budget) |
 | Confidence calibration fitted and checked | Open (needs the test set) |
-| Reference levels defined (section 6) | Done; Mid to be updated after the second evaluation |
+| Reference levels defined (section 6) | Done; Mid from the second evaluation |

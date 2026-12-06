@@ -138,7 +138,15 @@ def apply_checks(llm: LLMResult, text: str, hits: Optional[List[RestrictedHit]] 
     if "delivery" in llm.asked:
         j = _check_evidence(llm.delivery_risk, text, cap, "delivery", notes)
         value, reason = delivery_from_facts(llm.delivery_facts, max_days)
-        update["delivery_risk"] = _combine(j, value, reason, cap, "delivery", notes)
+        j = _combine(j, value, reason, cap, "delivery", notes)
+        if value is None and j.value is True and cfg.get("delivery_risk_needs_facts", True):
+            # A risk verdict without a long delivery time or undated pre-orders was wrong 15 times out of 18 in the
+            # 101-site evaluation (evidence such as delivery weekdays or free-shipping offers). Without facts the
+            # code cannot decide: inconclusive, so a person checks it, but no delivery flag is raised.
+            notes.append("delivery: model reported a delivery risk without a delivery time over the limit or "
+                         "undated pre-orders; treated as unknown")
+            j = j.model_copy(update={"value": None, "confidence": min(j.confidence, cap), "reason": ""})
+        update["delivery_risk"] = j
 
     if "restricted" in llm.asked:
         j = _check_evidence(llm.restricted_goods, text, cap, "restricted", notes)

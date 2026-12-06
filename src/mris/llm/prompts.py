@@ -76,7 +76,9 @@ FIELDS = {
         "restricted_goods: true if the site sells restricted or prohibited goods (weapons, drugs, counterfeit items "
         "and the categories below); false if the catalog is clearly ordinary goods; null only if you cannot tell "
         "what is sold. restricted_categories: ids of the categories it sells, from: "
-        + ", ".join(restricted_categories()) + " ([] if none). restricted_evidence: a quote showing the sale."
+        + ", ".join(restricted_categories()) + " ([] if none). restricted_evidence: a quote showing the sale. "
+        "restricted_conf: how sure you are of your restricted_goods answer, not the chance that restricted goods "
+        "are sold; a catalog of clearly ordinary goods is a confident false (for example 0.9)."
     ),
 }
 

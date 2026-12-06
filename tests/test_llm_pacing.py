@@ -132,3 +132,50 @@ def test_rate_limit_retries_are_bounded(openai_mode, monkeypatch):
     result, seen, _ = run_analyze(monkeypatch, [(429, {"retry-after": "1"})])
     assert not result.valid and "429" in result.error
     assert len(seen) == 1 + analyze.MAX_RATE_LIMIT_RETRIES
+
+
+# ---------------- daily quota (Groq tokens per day) ----------------
+DAILY = {"error": {"message": "Rate limit reached for model `m` in organization `o` service tier `on_demand` on "
+                              "tokens per day (TPD): Limit 200000, Used 199355, Requested 2053. Please try again "
+                              "in 10m8.256s.", "type": "tokens", "code": "rate_limit_exceeded"}}
+
+
+def test_daily_limit_fails_the_batch_fast_with_a_clear_reason(openai_mode, monkeypatch):
+    seen, slept = [], []
+
+    def handler(request):
+        seen.append(1)
+        return httpx.Response(429, json=DAILY, headers={"retry-after": "609"})
+
+    async def fake_sleep(s):
+        slept.append(s)
+
+    monkeypatch.setattr(analyze.asyncio, "sleep", fake_sleep)
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            return [await analyze.analyze_site(c, SITE) for _ in range(5)]
+
+    results = asyncio.run(go())
+    assert len(seen) == 1                                  # one request; the other 4 sites skip the call
+    assert slept == []                                     # no retry waits
+    for r in results:
+        assert not r.valid and "daily limit of the LLM provider reached" in r.error
+    assert "try again in about 10 min" in results[0].error
+
+
+def test_per_minute_429_is_not_mistaken_for_the_daily_limit():
+    r = httpx.Response(429, json={"error": {"message": "Rate limit reached ... on tokens per minute (TPM): "
+                                                       "Limit 8000, Used 7000, Requested 2000."}},
+                       headers={"retry-after": "8"})
+    err = llm_client._error_from_response(r)
+    assert not err.daily_limit and err.retry_after == 8.0 and "rate limit" in str(err)
+
+
+def test_daily_limit_block_expires():
+    pacer = llm_client.TokenPacer()
+    pacer.block(0.01)
+    assert pacer.blocked_for() > 0
+    import time
+    time.sleep(0.02)
+    assert pacer.blocked_for() == 0

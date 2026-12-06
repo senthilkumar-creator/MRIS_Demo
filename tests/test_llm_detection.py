@@ -228,3 +228,69 @@ def test_missing_confidence_key_is_reported():
     r = parse_llm_json(json.dumps(d), ALL)
     assert r.product_match_confidence == 0.0 and r.notes == ["product_match: model left out product_conf"]
     assert "product_match: model left out product_conf" in decide(SITE, RULES, apply_checks(r, PAGE)).llm_validation_notes
+
+
+# ---------------- delivery risk needs facts ----------------
+NO_DELIVERY_FACTS = dict(delivery_risk=True, delivery_conf=0.9, delivery_days_max=None, preorder=False,
+                         delivery_evidence="Orders arrive in 4-5 business days")
+
+
+def test_delivery_risk_without_facts_is_unknown_and_goes_to_review_without_a_flag():
+    llm = checked(**NO_DELIVERY_FACTS)
+    assert llm.delivery_risk.value is None and llm.delivery_risk.confidence <= 0.5
+    assert any("treated as unknown" in n for n in llm.notes)
+    out = decide(SITE, RULES, llm)
+    assert out.requires_human_review and not out.risk_flags.delayed_delivery
+    assert any(r.startswith("Inconclusive LLM judgment: delivery timeline") for r in out.review_reasons)
+
+
+def test_delivery_risk_with_facts_is_still_flagged():
+    long_wait = checked(delivery_risk=True, delivery_days_max=30)
+    undated = checked(delivery_risk=True, delivery_days_max=None, preorder=True, preorder_dates_given=False)
+    assert long_wait.delivery_risk.value is True and "30 days" in long_wait.delivery_risk.reason
+    assert undated.delivery_risk.value is True and "pre-order" in undated.delivery_risk.reason
+
+
+def test_delivery_risk_needs_facts_can_be_switched_off():
+    cfg = get_config()["decision"]
+    old = cfg.get("delivery_risk_needs_facts")
+    cfg["delivery_risk_needs_facts"] = False
+    try:
+        llm = checked(**NO_DELIVERY_FACTS)
+    finally:
+        cfg["delivery_risk_needs_facts"] = old
+    assert llm.delivery_risk.value is True
+
+
+# ---------------- unknown industry ("Other or unclear") ----------------
+OTHER = dict(industry_id=62, industry_conf=0.9)          # 62 = "Other or unclear": no MCC / NAICS
+
+
+def test_unknown_industry_goes_to_review_even_with_high_confidence():
+    out = decide(SITE, RULES, checked(**OTHER))
+    assert out.requires_human_review and out.industry_classification.mcc is None
+    assert any(r.startswith("Industry could not be determined") for r in out.review_reasons)
+
+
+def test_unknown_industry_without_delivery_text_is_flagged_as_missing_delivery_information():
+    # Evaluation case: a card shop classed "Other or unclear" skipped the delivery check and was approved.
+    rules = RuleResult(has_terms=True, has_contact=True, refund_text_found=True, delivery_text_found=False)
+    llm = apply_checks(parse_llm_json(answer(**OTHER), ["industry", "product_match", "refund", "restricted"]), PAGE)
+    out = decide(SITE, rules, llm)
+    assert out.risk_flags.delayed_delivery
+    assert "No delivery information found for a site selling physical goods" in out.review_reasons
+
+
+def test_review_on_unknown_industry_can_be_switched_off_but_delivery_check_stays():
+    cfg = get_config()["decision"]
+    old = cfg.get("review_on_unknown_industry")
+    cfg["review_on_unknown_industry"] = False
+    try:
+        clear = decide(SITE, RULES, checked(**OTHER))
+        rules = RuleResult(has_terms=True, has_contact=True, refund_text_found=True, delivery_text_found=False)
+        no_delivery = decide(SITE, rules, apply_checks(
+            parse_llm_json(answer(**OTHER), ["industry", "product_match", "refund", "restricted"]), PAGE))
+    finally:
+        cfg["review_on_unknown_industry"] = old
+    assert not clear.requires_human_review
+    assert no_delivery.risk_flags.delayed_delivery and no_delivery.requires_human_review

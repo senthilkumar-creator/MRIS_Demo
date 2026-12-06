@@ -3,7 +3,8 @@
 ## 1. Summary
 
 MRIS was run on 101 real merchant websites that the team labelled by hand. Its routing decisions, risk flags and
-industry codes were compared with the labels.
+industry codes were compared with the labels. Sections 1-12 describe the first run. Section 13 describes a second
+run after four detection fixes: false-negative rate 3.6% to 1.8%, automation rate 17.5% to 25.7%.
 
 | Measure | Result | Comment |
 |---|---|---|
@@ -257,3 +258,80 @@ In order of expected effect on the review share, without raising the false-negat
 5. **Label a second set** (the 48 remaining test sites) and use it for the final figures and the confidence calibration.
 
 After changes 1-3, run this evaluation again with the same command and compare with this report.
+
+## 13. Second Evaluation: After the Detection Fixes
+
+### 13.1 What changed
+
+The same 101 sites were assessed again (December 2026) after four changes:
+
+1. The prompt defines `restricted_conf` as certainty, not as the chance that restricted goods are sold (step 3 of
+   section 12).
+2. Delivery risk is raised only from facts: a delivery time over 14 days, or pre-orders without dates. A risk verdict
+   without such facts becomes an inconclusive answer: the site still goes to review, but no flag is raised (step 2).
+3. Sites whose industry is "Other or unclear" (no MCC) go to review, and count as possibly physical, so missing
+   delivery information is still flagged.
+4. A run that reaches the provider's daily limit stops LLM calls at once with a clear reason.
+
+The crawler (step 1) and the industry descriptions (step 4) were not changed.
+
+**How the run was done.** Groq's free tier allows 200,000 tokens per day, and the first attempt reached that limit.
+The remaining sites were run again with the same code in several smaller runs over the following hours. Every site
+has one valid result. Change 3 was added after part of the run, so it was applied to the saved results of 11 sites
+classified "Other or unclear": they are routed to review, and the 6 without delivery text get the "no delivery
+information" flag, as the code now does. Their saved review reasons do not yet contain the new "Industry could not
+be determined" line.
+
+Saved predictions: `data/eval_101_predictions_run2.csv`. Reproduce the figures with:
+
+```
+python scripts/eval_report.py data/List_100SItes_ManualData.csv data/eval_101_predictions_run2.csv
+```
+
+### 13.2 Results
+
+91 sites were fetched (first run: 95; bot protection varies between runs). Figures for the fetched sites:
+
+| Measure | First run | Second run |
+|---|---|---|
+| **False-negative rate** | 3.6% (2 sites) | **1.8%** (1 site) |
+| **Automation rate** (low-risk sites approved) | 17.5% (7 of 40) | **25.7%** (9 of 35) |
+| Routing agreement | 63% | **70%** |
+| Share sent to review | 90.5% | 89.0% |
+| Delivery precision / recall | 0.44 / 0.51 | **0.58** / 0.46 |
+| Refund precision / recall | 0.58 / 0.88 | 0.62 / 0.85 |
+| Terms of Service precision / recall | 0.70 / 1.00 | 0.70 / 1.00 |
+| Contact information precision / recall | 0.23 / 0.64 | 0.22 / 0.64 |
+| Restricted goods precision / recall | 0.25 / 0.14 | 0.25 / 0.13 |
+| MCC / NAICS exact accuracy | 45% / 48% | 43% / 46% |
+| Restricted goods: answers with confidence below 0.5 | 54 (96% correct) | **5** |
+| Restricted goods: Brier score (lower is better) | 0.56 | **0.14** |
+| Accuracy at confidence ≥ 0.9: industry / product match / refund / delivery / restricted | 56% / 100% / 100% / 93% / 89% | 54% / 100% / 100% / 93% / 92% |
+
+On the 82 sites with a valid answer in both runs, the pattern is the same: false-negative rate 3.9% to 2.0%,
+automation rate 19% to 23%, routing agreement 67% to 70%, delivery precision 0.47 to 0.58.
+
+### 13.3 Findings
+
+- **Delivery flags are more trustworthy.** False delivery flags fell from 25 to 13. Recall fell slightly (0.51 to
+  0.46): verdicts without facts are now inconclusive answers, which still send the site to review.
+- **Restricted-goods confidence now behaves as a confidence.** Correct "no restricted goods" answers come with 0.9 or
+  more instead of about 0.1, so they no longer send sites to review as low confidence. Sites with low confidence as a
+  review reason fell from 69 to 51.
+- **Missed risky sites.** bushiroad-store.com, classified "Other or unclear" in this run, is caught by change 3.
+  marksandspencer.com went to review, but for low confidence on delivery, not because the wine was found: the
+  restricted-goods gap remains. internationaljock.com is still missed: its slow delivery times are not in the crawled
+  text.
+- **Extra reviews** (MRIS reviews, the labels do not) fell from 33 to 26. The remaining causes are mostly missing
+  text: inconclusive answers (15), missing contact information (8), no refund policy found (6), missing Terms (5).
+  That is the crawler work of section 12, step 1.
+- **MCC accuracy** moved within run-to-run variation: 5 sites changed from right to wrong and 1 from wrong to right.
+  Most are borderline cases (vinted.pl: clothing or marketplace; harveynorman.co.nz: electronics or computers;
+  marksandspencer.com: clothing or department store). None of the changes touch the industry instructions.
+  Stability over repeated runs has not been measured yet.
+
+### 13.4 Against the reference levels
+
+Measured against `docs/llm_validation_plan.md` section 6, every measure is at or above its Low level, so the changes
+are accepted and these results become the new Mid. The false-negative rate (1.8%) reaches the High level (≤ 2%).
+Delivery recall (0.46) is exactly at its Low level.
