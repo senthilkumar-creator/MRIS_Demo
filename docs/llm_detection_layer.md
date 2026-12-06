@@ -178,8 +178,9 @@ Every adjustment is listed in `llm_validation_notes`. The decision engine still 
 **Calibration.** With labelled data, `python -m mris.eval.run_eval labels.csv --write-calibration
 config/calibration.yaml` reports, per field, the Brier score and the accuracy in each confidence band
 (0-0.5, 0.5-0.7, 0.7-0.8, 0.8-0.9, 0.9-1.0), and writes calibration points from bands with at least 10 sites.
-Check the calibrated scores on a different labelled set than the one used to fit them. Until a calibration
-file exists, scores rank answers by how much they can be trusted but are not probabilities.
+Check the calibrated scores on a different labelled set than the one used to fit them. This project has one labelled
+set, so no calibration file is used (`llm_validation_plan.md` section 7.4). Without one, scores rank answers by how
+much they can be trusted but are not probabilities.
 
 ## 6. Speed and cost
 
