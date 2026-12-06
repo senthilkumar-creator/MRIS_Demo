@@ -127,7 +127,66 @@ A confidence score equal to or above the threshold does not override other risk 
 
 The existing threshold of 0.70 was retained as the initial operating threshold. It provides a configurable starting point for balancing automated routing and manual review.
 
-The threshold has been verified through boundary testing but has not yet been optimized using a labeled benchmark dataset.
+The threshold has been verified through boundary testing and evaluated on the labelled benchmark (section 6.1).
+
+### 6.1 Threshold Evaluation on the Labelled Benchmark
+
+**Decision: keep 0.70.** No lower threshold or looser routing policy reduced the review workload enough to justify
+missing more risky merchants.
+
+**Data.** The 101 hand-labelled sites in `data/List_100SItes_ManualData.csv` (December 2026 run, Groq
+`openai/gpt-oss-20b`). 95 sites were fetched successfully. On these, the labels send 58% to human review and MRIS sends 90%.
+
+**Method.** The saved results of that run were re-routed under each setting below, without new LLM calls. Before
+that, re-routing with the current settings was checked to reproduce all 101 saved decisions exactly. To avoid fitting the
+threshold to the same sites it is judged on, the 95 sites were split by URL hash into a tuning part (63 sites) and a
+check part (32 sites).
+
+Three settings were varied together (40 combinations):
+
+- the confidence threshold for "low confidence" (0, 0.3, 0.5, 0.7),
+- the minimum confidence for an LLM-raised flag (ambiguous refund, delivery risk, restricted goods) to force review
+  (0, 0.3, 0.5, 0.6, 0.7),
+- whether an inconclusive LLM answer forces review.
+
+Rule-based flags, fetch problems, invalid LLM output, product mismatches and young domains always force review.
+
+**Results (all 95 sites).**
+
+| Setting | Review share | Routing agreement | False-negative rate |
+|---|---|---|---|
+| Current: threshold 0.70 | 90.5% | 63% | 3.6% |
+| Threshold 0.30-0.50, nothing else changed | 89.5% | 64% | 3.6% |
+| LLM flags below 0.60-0.70 confidence do not force review; fields below 0.30-0.50 still do | 83-84% | 67-68% | 5.5% |
+| Uncertain LLM answers never force review | 61% | 76% | 18.2% |
+
+The false-negative rate (risky sites sent to NO_HUMAN_REVIEW) is the priority metric. Missing a risky merchant costs
+more than an extra review. The only setting with a large workload reduction misses about one risky site in five.
+The best setting that keeps misses low saves about 6 reviews per 100 sites and raises misses from 3.6% to 5.5%. That
+is not enough to justify changing the default.
+
+**Why the threshold is not the lever.** Of the 33 sites MRIS reviews but the labels approve, only 2 are reviewed
+because of low confidence alone. The others are also reviewed for reasons the threshold does not control:
+
+| Cause (a site can have several) | Sites |
+|---|---|
+| Ambiguous refund flag that the label does not have | 16 |
+| Delivery risk flag that the label does not have | 14 |
+| Inconclusive refund or delivery answer (8 with no other cause) | 12 |
+| Missing contact information flag that the label does not have | 7 |
+| Missing Terms of Service flag that the label does not have | 5 |
+
+These come from the detection layer, not the routing:
+
+- Delivery risk is often raised at confidence 0.26-0.60 with evidence that is not about delivery time (for example
+  delivery days of the week or free-shipping offers).
+- Ambiguous refund is often raised because the crawled text has no refund policy or no return window, when the
+  policy is on a page the crawler did not fetch.
+- For "no restricted goods" answers the model often reports a confidence of 0.0-0.1, apparently the probability of
+  restricted goods rather than its certainty. The effect on routing is about one site.
+
+Lowering the review rate safely therefore needs more accurate flags and better crawl coverage of policy pages, not a
+different threshold. The threshold should be evaluated again after such changes, with the same method.
 
 ## 7. Handling Inconclusive LLM Judgments
 
@@ -266,8 +325,8 @@ Although all current decision engine unit tests pass, further validation is requ
 
 Future improvements include:
 
-- Evaluating the confidence threshold using a labeled benchmark dataset.
-- Measuring false-positive and false-negative rates.
+- Re-evaluating the confidence threshold (section 6.1) after the refund and delivery flags become more accurate.
+- Reducing false-positive refund, delivery and contact flags, the main cause of the high review share (section 6.1).
 - Performing end-to-end testing with real merchant websites.
 - Evaluating confidence score range validation.
 - Assessing the impact of conservative routing on manual review workload.
