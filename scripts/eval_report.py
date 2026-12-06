@@ -2,7 +2,7 @@
 
 Compares a predictions CSV (written by results_to_dataframe, e.g. from run_eval or the CLI) with hand labels and
 prints JSON: overall metrics on all sites and on the sites that could be fetched, confidence reliability, results per
-labelled industry, fetch failures, missed risky sites, the most common MCC mix-ups, and the causes of reviews that
+labelled industry (with false positives and negatives), fetch failures, missed risky sites, the most common MCC mix-ups, and the causes of reviews that
 the labels do not ask for.
 
 Usage (from the project root):
@@ -67,12 +67,18 @@ def main(labels_path: str, preds_path: str) -> dict:
         cat = get_category(i)
         return cat["name"] if cat else "(no industry_id)"
     m["category"] = m["industry_id"].map(name)
+    # False positives / negatives per category: routing (extra reviews, missed risky sites) and the five flags summed.
     rows = []
     for cat, g in m.groupby("category"):
+        lab = pd.DataFrame({f: g[f].map(_truthy) for f in FLAGS})
+        prd = pd.DataFrame({f: g[f"flag_{f}"].map(_truthy) for f in FLAGS})
         rows.append({"category": cat, "sites": len(g),
                      "mcc_correct": int((g["mcc_label"].map(_code) == g["mcc_pred"].map(_code)).sum()),
                      "label_review": int(g["label_review"].sum()), "mris_review": int(g["pred_review"].sum()),
-                     "missed": int((g["label_review"] & ~g["pred_review"]).sum())})
+                     "missed": int((g["label_review"] & ~g["pred_review"]).sum()),
+                     "extra_reviews": int((~g["label_review"] & g["pred_review"]).sum()),
+                     "flag_tp": int((lab & prd).sum().sum()), "flag_fp": int((~lab & prd).sum().sum()),
+                     "flag_fn": int((lab & ~prd).sum().sum())})
     out["per_category"] = sorted(rows, key=lambda r: (-r["sites"], r["category"]))
 
     # The worst error: a site the reviewer sends to review that MRIS approves.

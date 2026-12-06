@@ -193,6 +193,8 @@ Do the confidence scores mean what they say? Accuracy per confidence band on the
 
 ## 9. Results by industry
 
+*First evaluation. Section 16 has the same table for the third evaluation, with false positives and negatives.*
+
 By the labelled industry (fetched sites only). "Missed" = risky site sent to NO_HUMAN_REVIEW.
 
 | Industry | Sites | MCC correct | Label review | MRIS review | Missed |
@@ -458,3 +460,53 @@ Sites labelled 5311 are the largest single source of MCC errors: 10 of the 56 wr
 5399 for 4 of them and "Other or unclear" for 4). Since the labels stay as they are, the industry list in
 `config/industries.yaml` is not reworded: a rewording that follows the guide would not raise the measured accuracy on
 these sites, and it changes the LLM prompt, which needs a new evaluation.
+
+## 16. Results by Industry: Third Evaluation
+
+Section 9 used the first evaluation. This section repeats it for the third evaluation
+(`data/eval_101_predictions_run3.csv`, 93 fetched sites) on the labels as corrected in section 15, and adds false
+positives and negatives per industry. Produced by `python scripts/eval_report.py data/List_100SItes_ManualData.csv
+data/eval_101_predictions_run3.csv` (`per_category`).
+
+"Extra reviews" = sites the label approves but MRIS sends to review (routing false positives). "Missed" = sites the
+label sends to review but MRIS approves (routing false negatives). Flag columns add up the five risk flags.
+
+| Industry (label) | Sites | MCC correct | Label review | MRIS review | Missed | Extra reviews | Flag FP | Flag FN |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Clothing and accessories | 23 | 15 | 9 | 15 | 1 | 7 | 8 | 5 |
+| Department and general merchandise | 12 | 2 | 8 | 12 | 0 | 4 | 11 | 7 |
+| Consumer electronics and appliances | 10 | 6 | 5 | 10 | 0 | 5 | 10 | 2 |
+| Grocery and food stores | 5 | 4 | 4 | 5 | 0 | 1 | 0 | 7 |
+| Computers and software (retail) | 4 | 1 | 3 | 4 | 0 | 1 | 0 | 1 |
+| Furniture and home furnishings | 4 | 2 | 2 | 4 | 0 | 2 | 1 | 1 |
+| Toys, hobbies and games | 4 | 1 | 4 | 4 | 0 | 0 | 2 | 0 |
+| Cosmetics and beauty products | 3 | 1 | 2 | 3 | 0 | 1 | 1 | 2 |
+| Fast food and takeout | 3 | 0 | 2 | 3 | 0 | 1 | 3 | 2 |
+| Home decor and housewares | 3 | 0 | 3 | 3 | 0 | 0 | 4 | 2 |
+| Online marketplace or mixed general goods | 3 | 1 | 3 | 3 | 0 | 0 | 1 | 3 |
+| Pet supplies | 3 | 2 | 2 | 2 | 0 | 0 | 0 | 0 |
+| 11 industries with 1-2 sites | 16 | 2 | 9 | 15 | 0 | 6 | 18 | 6 |
+| **All fetched sites** | **93** | **37** | **56** | **83** | **1** | **28** | **59** | **38** |
+
+Where the errors come from:
+
+- **Routing.** One risky site in 93 is approved (internationaljock.com, clothing, labelled for delayed delivery),
+  which is the 1.8% false negative rate. The cost is on the other side: 28 of the 37 sites the labels approve are
+  sent to review (automation 24%). Clothing (7) and electronics (5) contribute most of them, because they are the
+  largest groups; the usual causes are missing contact information, ambiguous refund answers and low LLM confidence
+  (section 5).
+- **Industry codes.** Accuracy falls with group size. The four largest groups (50 sites) have 27 correct codes (54%);
+  the 16 industries with 1-3 sites (31 sites) have 6 (19%). Department and general merchandise is still the weakest
+  large group (2 of 12): the labels use 5311 for marketplaces and deal sites that MRIS calls 5399 or "Other", and the
+  team kept these labels (section 15). Other repeated mix-ups are computer software against electronics
+  (5734 / 5732, 3 sites), home decor against hardware (5719 / 5251, 2) and fast food against restaurants
+  (5814 / 5812, 2).
+- **False flags.** Department stores (11) and electronics (10) have the most. In both, refund (4 each) and missing
+  contact (4 and 2) lead: large retailers often keep returns rules and contact options behind JavaScript help centres
+  the crawler cannot read. The two gyms add 5 false flags between them.
+- **Missed flags.** Delayed delivery is missed in almost every group (21 of 39 labelled cases; clothing and
+  department stores 4 each). Grocery misses 3 of the 8 restricted-goods cases: alcohol or tobacco in a grocer's range
+  that the model does not report.
+- **Small groups.** 16 of the 23 industries have 3 sites or fewer, so per-industry rates are not reliable; they show
+  where to look, not how good MRIS is for that industry. The planned 10,000-site run is needed for real
+  per-industry figures.

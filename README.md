@@ -61,15 +61,54 @@ python -m mris.cli scrape --url https://example.com -o output/example.json
 
 ## Documentation
 
-**Read [`docs/TASKS_1_TO_3_IMPLEMENTATION.md`](docs/TASKS_1_TO_3_IMPLEMENTATION.md)** for the three tasks broken down step by step: architecture, repository tree, exact file responsibilities, endpoints, CLI examples, security measures, concurrency design, limitations, setup and tests.
+| Document | Contents |
+|---|---|
+| [`docs/TASKS_1_TO_3_IMPLEMENTATION.md`](docs/TASKS_1_TO_3_IMPLEMENTATION.md) | Crawler, extraction and concurrency: architecture, file responsibilities, endpoints, CLI, security, setup |
+| [`docs/llm_detection_layer.md`](docs/llm_detection_layer.md) | The LLM step: prompt, facts and judgements, token pacing and rate limits |
+| [`docs/triage_decision_engine.md`](docs/triage_decision_engine.md) | Routing rules, risk flags, confidence threshold, review reasons, tests |
+| [`docs/output_integration.md`](docs/output_integration.md) | Output format (JSON / CSV) and how results are passed on |
+| [`docs/llm_validation_plan.md`](docs/llm_validation_plan.md) | How the LLM is validated: run-time checks, labelled evaluation, reference levels |
+| [`docs/labelling_guide.md`](docs/labelling_guide.md) | How the benchmark sites were hand-labelled |
+| [`docs/evaluation_report.md`](docs/evaluation_report.md) | Results on 101 hand-labelled sites: routing, risk flags, MCC / NAICS, confidence, results by industry |
+| [`docs/performance_testing.md`](docs/performance_testing.md) | Speed measurements and bottlenecks (section 14 has the current figures) |
+| [`docs/ROBOTS_TROUBLESHOOTING.md`](docs/ROBOTS_TROUBLESHOOTING.md) | What to do when sites show as blocked |
 
-**Evaluation:** [`docs/evaluation_report.md`](docs/evaluation_report.md) reports the results on 101 hand-labelled merchant websites (routing, risk flags, MCC / NAICS, confidence, results by industry, speed).
+**Data and scripts.** The labelled benchmark is `data/List_100SItes_ManualData.csv` (101 sites); saved predictions of
+the three evaluations are `data/eval_101_predictions*.csv`. The report figures are recomputed from these files without
+crawling or LLM calls:
+
+```bash
+python scripts/eval_report.py data/List_100SItes_ManualData.csv data/eval_101_predictions_run3.csv
+```
+
+Labelling helpers: `scripts/select_label_sites.py` (choose sites), `scripts/evidence_sheet.py` (evidence columns for
+labelling), `scripts/fill_codes.py` (fill MCC / NAICS from the industry number), `scripts/check_terms_contact.py`.
 
 To test the entire project, use `pip install -r requirements.txt` followed by `python -m pytest -q`. The included offline benchmark is `python scripts/benchmark_scraper.py --sites 100 --workers 30`.
 
+## Speed (100 sites in 60 seconds)
+
+Measured on the 101 labelled sites, December 2026 (`docs/performance_testing.md` section 14):
+
+| Part | Result |
+|---|---|
+| Crawl, cleaning and rules for 100 sites (live sites, 30 at once) | **Met: about 23 s** (was 120-290 s before parsing moved to worker processes) |
+| LLM analysis for 100 sites | **Not met on the Groq free tier**: about 2,000 tokens per site, so 100 sites need about 200,000 tokens, which is the free tier's daily allowance (8,000 tokens per minute). A tier with about 200,000 tokens per minute would give an estimated 40 s in total (not measured). |
+| 10,000 sites | Not run: about 20 million tokens |
+
+To see the crawl speed yourself (crawl only, no LLM tokens used; `elapsed_seconds` at the top of the output is the
+time for the whole batch):
+
+```bash
+PYTHONPATH=src python -m mris.cli scrape --file data/List_100SItes_ManualData.csv -o output/crawl.json
+```
+
+Do not repeat it many times in a row: some hosts (for example Shopify stores) start answering HTTP 429.
+
 ## Important constraints
 
-- The 100-sites/60-seconds and 10,000-site requirements are **targets**, not yet validated against live merchants or the full LLM pipeline. The benchmark script uses mocked responses.
+- The LLM part of the 100-sites/60-seconds target and the 10,000-site run need a paid LLM tier (see Speed above).
+  `scripts/benchmark_scraper.py` uses mocked responses and measures the crawler code only.
 - Playwright/Chromium rendering is optional and **disabled by default**. See the detailed guide to enable it locally.
 - This is a **local development prototype**. Before exposing it publicly, implement authentication, traffic quotas and network-level egress protection against DNS rebinding. Respect robots.txt and website policies.
 - Existing `config/config.yaml` configures the risk LLM mode for other team tasks. The launchers deliberately override it with the demonstration/mock LLM.
