@@ -13,6 +13,7 @@ import httpx
 
 from .batch import process_chunks
 from .config import get_config
+from .cpu import run_cpu
 from .decision.engine import decide
 from .llm.analyze import analyze_site
 from .processing.clean import clean_site, free_raw_html
@@ -21,6 +22,15 @@ from .rules.engine import run_rules
 from .schema import AssessResponse, FetchStatus, LLMResult, SiteResult
 from .scraper.fetcher import fetch_site, make_client
 from .scraper.policy import CrawlPolicy
+
+
+def prepare_site(site):
+    """Clean the pages and run the rules, then drop the raw HTML. Runs in a worker process (mris.cpu)."""
+    if site.pages:
+        clean_site(site)
+    rules = run_rules(site)
+    free_raw_html(site)  # release HTML before entering slower LLM queue
+    return site, rules
 
 
 async def assess_one(web: httpx.AsyncClient, llm_client: httpx.AsyncClient,
@@ -41,9 +51,7 @@ async def assess_one(web: httpx.AsyncClient, llm_client: httpx.AsyncClient,
         else:
             async with domain_age_sem:
                 site.domain_age_days = await lookup_domain_age(web, site.domain)
-        clean_site(site)
-    rules = run_rules(site)
-    free_raw_html(site)  # release HTML before entering slower LLM queue
+    site, rules = await run_cpu(prepare_site, site)    # parsing and rules in a worker process
     if site.status == FetchStatus.OK:
         if llm_sem is None:
             llm = await analyze_site(llm_client, site, rules, declared_mcc)

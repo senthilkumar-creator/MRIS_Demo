@@ -9,3 +9,4 @@ os.environ.setdefault("MRIS_ALLOW_PRIVATE_NETWORKS", "1")
 os.environ.setdefault("MRIS_SKIP_DNS_CHECK", "1")
 os.environ.setdefault("MRIS_RESPECT_ROBOTS", "0")
 os.environ.setdefault("MRIS_ENABLE_DYNAMIC_FALLBACK", "1")
+os.environ.setdefault("MRIS_CPU_WORKERS", "0")          # inline; tests/test_cpu_pool.py covers the pool

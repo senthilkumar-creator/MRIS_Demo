@@ -122,9 +122,7 @@ def detect_location(site: SiteData) -> Optional[str]:
     )
 
     for page in pages:
-        soup = BeautifulSoup(
-            page.html or "", "html.parser"
-        )
+        soup = BeautifulSoup(page.html or "", "lxml")
 
         # Check structured address information.
         for script in soup.find_all(
