@@ -62,11 +62,17 @@ async def call(client, model, messages, cfg):
     if model.startswith("openai/gpt-oss") and cfg.get("reasoning_effort"):
         body["reasoning_effort"] = cfg["reasoning_effort"]
     pacer = pacer_for(client)
-    await pacer.acquire(estimate_tokens(messages, cfg), 60)
+    need = estimate_tokens(messages, cfg)
+    await pacer.acquire(need, 60)
     t = time.perf_counter()
-    r = await client.post(cfg["base_url"].rstrip("/") + "/chat/completions", json=body, timeout=cfg["timeout_seconds"],
-                          headers={"Authorization": "Bearer " + os.environ.get("MRIS_LLM_API_KEY", "")})
-    pacer.update(r.headers)
+    try:
+        r = await client.post(cfg["base_url"].rstrip("/") + "/chat/completions", json=body,
+                              timeout=cfg["timeout_seconds"],
+                              headers={"Authorization": "Bearer " + os.environ.get("MRIS_LLM_API_KEY", "")})
+    except BaseException:
+        await pacer.release(need=need)
+        raise
+    await pacer.release(r.headers, need)
     return r, time.perf_counter() - t
 
 

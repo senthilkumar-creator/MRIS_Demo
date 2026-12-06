@@ -62,13 +62,24 @@ def parse_duration(value: str | None) -> float | None:
 
 class TokenPacer:
     """Waits before a call that would exceed the provider's tokens-per-minute limit, instead of letting it fail
-    with HTTP 429. Uses the x-ratelimit-* headers of the previous response (sent by Groq and OpenAI)."""
+    with HTTP 429. Uses the x-ratelimit-* headers of each response (sent by Groq and OpenAI).
+
+    Two rules:
+      1. While the budget is unknown (no response seen yet, or just after waiting for a refill), only ONE call is
+         in flight: its response reports the remaining budget. Without this a batch starts with several calls at
+         once, and that first burst alone can exceed the limit.
+      2. Once the budget is known, a call starts only if its estimated tokens fit; otherwise it waits for the
+         bucket to refill (never longer than max_wait).
+    Every acquire() must be followed by release(), also when the request fails.
+    """
 
     def __init__(self):
         self.limit: int | None = None
         self.remaining: int | None = None
         self.reset_s: float | None = None        # seconds until the bucket is full again
-        self.lock: asyncio.Lock | None = None
+        self.inflight = 0                        # calls started and not yet released
+        self.reserved = 0                        # estimated tokens of those calls
+        self._cond: asyncio.Condition | None = None
 
     def update(self, headers) -> None:
         try:
@@ -89,17 +100,45 @@ class TokenPacer:
         refill_per_s = (self.limit - self.remaining) / self.reset_s
         return (need - self.remaining) / refill_per_s
 
+    def _condition(self) -> asyncio.Condition:
+        if self._cond is None:
+            self._cond = asyncio.Condition()
+        return self._cond
+
     async def acquire(self, need: int, max_wait: float) -> float:
-        if self.lock is None:
-            self.lock = asyncio.Lock()
-        async with self.lock:                     # one caller at a time, so parallel calls do not all go at once
-            wait = min(self.wait_for(need), max_wait)
+        """Wait until a call of about `need` tokens may start. Returns the seconds spent waiting for budget."""
+        cond = self._condition()
+        async with cond:                          # one caller decides at a time
+            try:                                  # rule 1: unknown budget -> one call at a time
+                await asyncio.wait_for(cond.wait_for(lambda: self.remaining is not None or self.inflight == 0),
+                                       timeout=max_wait)
+            except asyncio.TimeoutError:
+                pass                              # a response that never comes must not stall the batch
+            wait = min(self.wait_for(need), max_wait)     # rule 2: wait for the refill
             if wait > 0:
                 await asyncio.sleep(wait)
                 self.remaining = None             # unknown until the next response
             elif self.remaining is not None:
                 self.remaining -= need
+            self.inflight += 1
+            self.reserved += need
             return wait
+
+    async def release(self, headers=None, need: int = 0) -> None:
+        """A call finished (or failed): free its slot and learn the budget from the response headers, if any.
+
+        A response's headers were measured when the server handled it, before calls that started later had used
+        anything, so the tokens still reserved by calls in flight are subtracted. (If the server had already
+        counted them this is cautious, never optimistic.)"""
+        cond = self._condition()
+        async with cond:
+            self.inflight = max(0, self.inflight - 1)
+            self.reserved = max(0, self.reserved - need)
+            if headers is not None:
+                self.update(headers)
+                if self.remaining is not None:
+                    self.remaining -= self.reserved
+            cond.notify_all()
 
 
 _pacers: "weakref.WeakKeyDictionary[httpx.AsyncClient, TokenPacer]" = weakref.WeakKeyDictionary()
@@ -133,12 +172,18 @@ async def chat_json(client: httpx.AsyncClient, messages: list, max_tokens: int |
         if cfg.get("reasoning_effort"):          # "thinking" models: keep reasoning small so the answer is not cut off
             body["reasoning_effort"] = cfg["reasoning_effort"]
         pacer = pacer_for(client) if cfg.get("rate_limit_pacing", True) else None
+        need = estimate_tokens(messages, cfg)
         if pacer is not None:
-            await pacer.acquire(estimate_tokens(messages, cfg), float(cfg.get("max_pacing_wait_seconds", 60)))
-        r = await client.post(cfg["base_url"].rstrip("/") + "/chat/completions", headers=headers,
-                              timeout=cfg["timeout_seconds"], json=body)
+            await pacer.acquire(need, float(cfg.get("max_pacing_wait_seconds", 60)))
+        try:
+            r = await client.post(cfg["base_url"].rstrip("/") + "/chat/completions", headers=headers,
+                                  timeout=cfg["timeout_seconds"], json=body)
+        except BaseException:
+            if pacer is not None:
+                await pacer.release(need=need)   # network error or cancellation: free the slot, budget unknown
+            raise
         if pacer is not None:
-            pacer.update(r.headers)
+            await pacer.release(r.headers, need)  # also for 429 answers: their headers report the budget
         if r.status_code >= 400:
             raise _error_from_response(r)
         try:
