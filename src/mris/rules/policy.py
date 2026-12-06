@@ -15,7 +15,9 @@ What counts as PRESENT
     - a link to a Contact page ("Contact", "Contact us", "Contact support", "Get in touch", /contact..., or the same
       in other languages: "Kontakt", "Contacto", "Contato", "Contatti", "Επικοινωνία", "お問い合わせ"...),
     - a street address ("123 Main Street") .
-  "About us" and "Support" links do NOT count as contact information.
+    - a link to a help centre or customer-service page ("Help Centre", "Customer Service", "Kundeservice",
+      help. / support. hosts, /help paths): weaker evidence, used only when nothing more direct is found.
+  "About us" and FAQ links do NOT count as contact information.
 
   JavaScript sites: site-relative links found in the page's embedded script data (for example
     "/info/termsofuse.html" or "/info/contact.html") also count; links to other websites do not.
@@ -223,6 +225,36 @@ def _is_contact_link(text: str, href: str) -> bool:
     return any(CONTACT_SEGMENT_RE.match(seg) for seg in _path_segments(href))
 
 
+# A help centre or customer-service page: the labelling guide counts it as contact information, because such pages
+# offer a way to reach the merchant. A FAQ link alone does not count.
+HELP_TEXT_RE = re.compile(
+    r"^(?:help(?:\s*(?:cent(?:er|re)|desk|&\s*support|and\s+support))?|support\s+cent(?:er|re)"
+    r"|customer\s+(?:service|care|support)(?:\s+cent(?:er|re))?|help\s+(?:en|&|and)\s+info"
+    r"|kundeservice|kundenservice|kundendienst|klantenservice|kundtjänst|centrum\s+pomocy|service\s+client(?:s|èle)?"
+    r"|atención\s+al\s+cliente|atendimento(?:\s+ao\s+cliente)?|servizio\s+clienti|hilfe|aide|ayuda|ajuda|pomoc"
+    r"|βοήθεια|ヘルプ|帮助中心)$", re.I)
+FAQ_TEXT_RE = re.compile(r"\bfaqs?\b|frequently\s+asked", re.I)
+HELP_SEGMENT_RE = re.compile(
+    r"^(?:help|hc|help[-_]?cent(?:er|re)|customer[-_]?(?:service|care|support)|kundeservice|kundenservice"
+    r"|klantenservice)$")
+
+
+def _is_help_link(text: str, href: str) -> bool:
+    """Link to a help centre / customer-service page: by its text, a help. / support. host or a /help path.
+    A link labelled as a FAQ does not count, even inside a help centre (labelling guide)."""
+    if FAQ_TEXT_RE.search(text):
+        return False
+    if HELP_TEXT_RE.match(" ".join(text.split())):
+        return True
+    try:
+        host = (urlsplit(href).hostname or "").lower()
+    except ValueError:
+        return False
+    if host.startswith(("help.", "support.")):
+        return True
+    return any(HELP_SEGMENT_RE.match(seg) for seg in _path_segments(href))
+
+
 def _ctx(text: str, m) -> str:
     """The match with ~40 characters of text on each side, so a person can see where it came from."""
     return "..." + text[max(0, m.start() - 40): m.end() + 40].replace("\n", " ") + "..."
@@ -230,6 +262,7 @@ def _ctx(text: str, m) -> str:
 
 def contact_evidence(site: SiteData) -> Optional[str]:
     """Why we think contact information exists (a short description), or None if nothing was found."""
+    help_link = None                       # weaker evidence: used only if nothing more direct is found
     for page in site.pages:
         v = _view(page)
         if v.has_contact_form:
@@ -237,6 +270,8 @@ def contact_evidence(site: SiteData) -> Optional[str]:
         for t, h in v.links:
             if _is_contact_link(t, h):
                 return f"contact link: '{t[:40]}' -> {h[:80]}"
+            if help_link is None and _is_help_link(t, h):
+                help_link = f"help centre link: '{t[:40]}' -> {h[:80]}"
         # Free-text emails / phones / addresses only count where a business puts its own details (see module docstring):
         # a Contact page, or the header / footer / address / contact blocks. Page content (for example the ads on a
         # marketplace) is ignored.
@@ -258,7 +293,7 @@ def contact_evidence(site: SiteData) -> Optional[str]:
             return f"address in text: {m.group()[:60]}  | context: {_ctx(own, m)}"
         if any(CONTACT_SEGMENT_RE.match(seg) for seg in _path_segments(page.url)):    # the fetched page itself
             return f"fetched page URL: {page.url[:80]}"
-    return None
+    return help_link
 
 
 def has_contact(site: SiteData) -> bool:

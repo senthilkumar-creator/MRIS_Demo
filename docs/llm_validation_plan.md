@@ -113,8 +113,9 @@ safeguard. If an unbiased figure is needed later, labelling a second set is the 
   if it is measured later, use `python scripts/select_label_sites.py agreement <labels> <second labels>` and treat
   columns below about 80% agreement as needing clearer rules in the labelling guide.
 - Labels that the evaluation shows to be doubtful are re-checked against the live site and corrected, with a note in
-  the label file. Corrected in December 2026: mineolafashion.com (Terms of Service) and ikea.co.id (contact
-  information). Open cases: lidl.de (restricted goods) and toyco.co.nz (industry 27, Hardware).
+  the label file. Corrected in December 2026: mineolafashion.com (Terms of Service), and contact information for ikea.co.id,
+  silvan.dk, coop.dk, nemlig.com and webstore.com.br. Industry labels that differ from the guide were reviewed and kept
+  (`evaluation_report.md` section 15). Open cases: lidl.de (restricted goods) and toyco.co.nz (industry 27, Hardware).
 
 ## 5. Metrics
 
@@ -166,8 +167,11 @@ High for every flag: recall ≥ 0.80 and precision ≥ 0.60.
 | Missing Terms of Service | 0.95 | 0.90 | 0.70 | 0.65 |
 | Ambiguous refund policy | 0.80 | 0.75 | 0.67 | 0.62 |
 | Delayed delivery | 0.46 | 0.41 | 0.69 | 0.64 |
-| Missing contact information | 0.60 | 0.55 | 0.21 | 0.16 |
+| Missing contact information | 0.67 | 0.62 | 0.31 | 0.26 |
 | Restricted goods | 0.13 | 0.08 | 0.25 | 0.20 |
+
+The contact row was updated in December 2026 after the help-centre rule and the label corrections: the flag comes
+from a rule, so it was measured on the saved crawl of the 101 sites without the LLM (`evaluation_report.md` section 15).
 
 ### 6.3 Industry and confidence
 
@@ -284,8 +288,8 @@ Each reported evaluation states:
   mismatches. More sites, chosen for those cases, are needed for meaningful figures on them.
 - **Labels from one person per site.** Agreement between labellers was not measured (section 4.1), so label errors
   are part of the measured error. Several labels also conflict with the labelling guide (for example marketplaces
-  labelled "Department and general merchandise", or sites with a "Kontakt" link labelled as missing contact
-  information); `evaluation_report.md` section 15 lists them.
+  labelled "Department and general merchandise"); the team reviewed them and kept the labels, so they count as
+  MRIS errors. `evaluation_report.md` section 15 lists them.
 - **Crawl coverage limits the LLM.** The model can only judge the text it receives. Several errors attributed to
   the LLM come from policy pages the crawler did not reach. Crawler changes are validated with the same procedure.
 - **Free-tier budget.** Repeated runs and the 10,000-site evaluation need a paid tier or another provider.
