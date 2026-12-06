@@ -153,6 +153,8 @@ async def analyze_site(client: httpx.AsyncClient, site: SiteData, rules: Optiona
             last_error = f"LLM request failed: {type(e).__name__}"
         except LLMError as e:
             last_error = f"LLM request failed: {e}"
+            if e.daily_limit:
+                break                            # daily quota used up: retrying within minutes cannot help
             if e.output_cut_off:
                 max_tokens *= 2                  # reasoning used up the output budget: double it (400 -> 800 -> 1600)
             elif e.status == 429:

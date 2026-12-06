@@ -24,12 +24,15 @@ class LLMError(RuntimeError):
     status:          HTTP status code, if there was one
     retry_after:     seconds the server asked us to wait (rate limits), if it said
     output_cut_off:  the answer hit the output-token limit before the JSON was complete
+    daily_limit:     a per-day quota is used up (Groq "tokens per day (TPD)" / "requests per day (RPD)"):
+                     retrying within minutes cannot help
     """
 
     def __init__(self, message: str, status: int | None = None, retry_after: float | None = None,
-                 output_cut_off: bool = False):
+                 output_cut_off: bool = False, daily_limit: bool = False):
         super().__init__(message)
         self.status, self.retry_after, self.output_cut_off = status, retry_after, output_cut_off
+        self.daily_limit = daily_limit
 
 
 def _error_from_response(r: httpx.Response) -> LLMError:
@@ -41,9 +44,21 @@ def _error_from_response(r: httpx.Response) -> LLMError:
         retry_after = None
     # Groq: "json_validate_failed ... max completion tokens reached"; OpenAI-style servers: "length".
     cut_off = "max completion tokens" in text or "max_tokens" in text and "reached" in text
+    daily = r.status_code == 429 and bool(_DAILY.search(text))
+    if daily:
+        return LLMError(daily_limit_message(retry_after), 429, retry_after, daily_limit=True)
     reason = ("rate limit" if r.status_code == 429 else "answer cut off by output limit" if cut_off
               else "authentication failed" if r.status_code in (401, 403) else "server error")
     return LLMError(f"HTTP {r.status_code} ({reason})", r.status_code, retry_after, cut_off)
+
+
+# Groq: "Rate limit reached ... on tokens per day (TPD): Limit 200000, Used 199355, Requested 2053."
+_DAILY = re.compile(r"per day|\((?:TPD|RPD)\)", re.I)
+
+
+def daily_limit_message(seconds: float | None) -> str:
+    wait = f"; try again in about {max(1, round(seconds / 60))} min" if seconds else ""
+    return f"HTTP 429 (daily limit of the LLM provider reached{wait})"
 
 
 _DURATION = re.compile(r"(\d+(?:\.\d+)?)(ms|h|m|s)")
@@ -79,7 +94,16 @@ class TokenPacer:
         self.reset_s: float | None = None        # seconds until the bucket is full again
         self.inflight = 0                        # calls started and not yet released
         self.reserved = 0                        # estimated tokens of those calls
+        self.blocked_until = 0.0                 # time.monotonic() until which a daily quota is used up
         self._cond: asyncio.Condition | None = None
+
+    def block(self, seconds: float | None) -> None:
+        """A daily quota is used up: later calls fail at once instead of each asking the server again."""
+        self.blocked_until = time.monotonic() + (seconds if seconds and seconds > 0 else 600.0)
+
+    def blocked_for(self) -> float:
+        """Seconds left of a daily-limit block (0 if none)."""
+        return max(0.0, self.blocked_until - time.monotonic())
 
     def update(self, headers) -> None:
         try:
@@ -171,7 +195,12 @@ async def chat_json(client: httpx.AsyncClient, messages: list, max_tokens: int |
                 "max_tokens": max_tokens, "response_format": {"type": "json_object"}}
         if cfg.get("reasoning_effort"):          # "thinking" models: keep reasoning small so the answer is not cut off
             body["reasoning_effort"] = cfg["reasoning_effort"]
-        pacer = pacer_for(client) if cfg.get("rate_limit_pacing", True) else None
+        pacer = pacer_for(client)
+        left = pacer.blocked_for()
+        if left > 0:                             # daily quota used up earlier in this batch: do not call again
+            raise LLMError(daily_limit_message(left), 429, left, daily_limit=True)
+        if not cfg.get("rate_limit_pacing", True):
+            pacer = None
         need = estimate_tokens(messages, cfg)
         if pacer is not None:
             await pacer.acquire(need, float(cfg.get("max_pacing_wait_seconds", 60)))
@@ -185,7 +214,10 @@ async def chat_json(client: httpx.AsyncClient, messages: list, max_tokens: int |
         if pacer is not None:
             await pacer.release(r.headers, need)  # also for 429 answers: their headers report the budget
         if r.status_code >= 400:
-            raise _error_from_response(r)
+            err = _error_from_response(r)
+            if err.daily_limit:
+                pacer_for(client).block(err.retry_after)
+            raise err
         try:
             choice = r.json()["choices"][0]
             content = choice["message"]["content"]
