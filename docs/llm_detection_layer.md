@@ -111,7 +111,11 @@ Cross-check: if the page itself states a return window ("returns accepted within
 | `preorder`, `preorder_dates_given` | Pre-order or backorder items, and whether they have ship dates |
 
 Decision rules: pre-orders without dates -> **risk**; `delivery_days_max` above `decision.max_delivery_days`
-(default 14) -> **risk**; otherwise **no risk**. If no time is stated, the model's verdict is used. When the
+(default 14) -> **risk**; otherwise **no risk**. If no time is stated, a "no risk" verdict from the model is used,
+but a "risk" verdict becomes **unknown**: the site goes to human review as an inconclusive delivery judgement, and no
+delivery flag is raised. In the 101-site evaluation such verdicts were wrong 15 times out of 18. Their evidence was
+often not a delivery time at all (delivery weekdays, free-shipping offers). Set `decision.delivery_risk_needs_facts:
+false` to use the model's verdict again. When the
 site has no delivery text at all, the question is not asked; the existing rule then flags "no delivery
 information" for industries marked `physical` in the table.
 

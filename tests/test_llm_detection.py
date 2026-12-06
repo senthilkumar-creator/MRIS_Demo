@@ -228,3 +228,35 @@ def test_missing_confidence_key_is_reported():
     r = parse_llm_json(json.dumps(d), ALL)
     assert r.product_match_confidence == 0.0 and r.notes == ["product_match: model left out product_conf"]
     assert "product_match: model left out product_conf" in decide(SITE, RULES, apply_checks(r, PAGE)).llm_validation_notes
+
+
+# ---------------- delivery risk needs facts ----------------
+NO_DELIVERY_FACTS = dict(delivery_risk=True, delivery_conf=0.9, delivery_days_max=None, preorder=False,
+                         delivery_evidence="Orders arrive in 4-5 business days")
+
+
+def test_delivery_risk_without_facts_is_unknown_and_goes_to_review_without_a_flag():
+    llm = checked(**NO_DELIVERY_FACTS)
+    assert llm.delivery_risk.value is None and llm.delivery_risk.confidence <= 0.5
+    assert any("treated as unknown" in n for n in llm.notes)
+    out = decide(SITE, RULES, llm)
+    assert out.requires_human_review and not out.risk_flags.delayed_delivery
+    assert any(r.startswith("Inconclusive LLM judgment: delivery timeline") for r in out.review_reasons)
+
+
+def test_delivery_risk_with_facts_is_still_flagged():
+    long_wait = checked(delivery_risk=True, delivery_days_max=30)
+    undated = checked(delivery_risk=True, delivery_days_max=None, preorder=True, preorder_dates_given=False)
+    assert long_wait.delivery_risk.value is True and "30 days" in long_wait.delivery_risk.reason
+    assert undated.delivery_risk.value is True and "pre-order" in undated.delivery_risk.reason
+
+
+def test_delivery_risk_needs_facts_can_be_switched_off():
+    cfg = get_config()["decision"]
+    old = cfg.get("delivery_risk_needs_facts")
+    cfg["delivery_risk_needs_facts"] = False
+    try:
+        llm = checked(**NO_DELIVERY_FACTS)
+    finally:
+        cfg["delivery_risk_needs_facts"] = old
+    assert llm.delivery_risk.value is True
