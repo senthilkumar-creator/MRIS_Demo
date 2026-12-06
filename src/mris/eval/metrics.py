@@ -32,6 +32,8 @@ def evaluate(labels: pd.DataFrame, preds: pd.DataFrame) -> Dict:
     pred_review = df["decision_pred"].str.upper().eq("HUMAN_REVIEW")
     out["routing_agreement"] = round(float((true_review == pred_review).mean()), 3)
     out["false_negative_rate"] = round(float((true_review & ~pred_review).sum() / max(true_review.sum(), 1)), 3)
+    # Share of the low-risk sites (labelled NO_HUMAN_REVIEW) that MRIS also approves: work taken off the reviewers.
+    out["automation_rate"] = round(float((~true_review & ~pred_review).sum() / max((~true_review).sum(), 1)), 3)
     out["human_review_share_pred"] = round(float(pred_review.mean()), 3)
     per_flag = {}
     for f in FLAGS:
