@@ -393,3 +393,158 @@ roughly 40 s. This estimate has not been measured.
 | Crawl, cleaning and rules for 100 sites | Met: about 23 s |
 | LLM analysis for 100 sites | Not met on the free tier: needs a provider tier with about 200,000 tokens per minute |
 | 10,000 sites | Not run: about 20 million tokens, about 100 days on the free tier |
+
+## 15. End-to-End Performance Reassessment
+
+Additional live benchmarks were conducted on December 6, 2026,
+following the crawler and LLM pipeline improvements.
+
+### 15.1 Benchmark Comparison
+
+| Metric | Baseline | Updated Run |
+|---|---:|---:|
+| 10-site pipeline runtime | 11.465 s | 11.227 s |
+| 10-site total execution time | 23.288 s | 33.359 s |
+| 100-site pipeline runtime | 243.517 s | 558.726 s |
+| 100-site total execution time | 256.992 s | 581.204 s |
+| 100-site pipeline throughput | 0.41 sites/sec | 0.18 sites/sec |
+| 100-site performance target | 60 s | 60 s |
+| Target achieved | No | No |
+
+### 15.2 Performance Analysis
+
+Although crawler-level improvements reduced the processing
+time for crawling, cleaning and rule-based detection,
+the full end-to-end pipeline did not achieve the proposed
+60-second performance target.
+
+The updated 100-site benchmark required approximately
+558.73 seconds of pipeline processing time.
+
+Potential contributing factors include LLM token quotas,
+request pacing, external website response times and
+pipeline configuration.
+
+The individual impact of these factors has not been isolated.
+
+The estimated paid-tier performance described in Section 14
+remains unverified through live end-to-end testing.
+
+## 16. Final Evaluation Verification
+
+The evaluation report was regenerated using the 101-site
+labelled reference dataset and existing MRIS predictions.
+
+### 16.1 Website Fetch Results
+
+| Metric | Result |
+|---|---:|
+| Total websites | 101 |
+| Successfully fetched | 93 |
+| Robots unavailable | 8 |
+| Fetch success rate | 92.08% |
+
+### 16.2 Routing Evaluation
+
+The following routing metrics are based on the 93
+successfully fetched websites.
+
+| Metric | Result |
+|---|---:|
+| True positives | 55 |
+| True negatives | 9 |
+| False positives | 28 |
+| False negatives | 1 |
+| Routing agreement | 68.82% |
+| Routing precision | 66.27% |
+| Routing recall | 98.21% |
+| Routing F1-score | 79.14% |
+| Routing false-negative rate | 1.79% |
+| Low-risk automation rate | 24.32% |
+
+The system identified 55 of the 56 fetched websites
+labelled as requiring human review.
+
+However, 28 websites were additionally routed for human
+review despite their reference labels indicating that
+human review was not required.
+
+### 16.3 False Negative Analysis
+
+One website, internationaljock.com, was incorrectly routed
+as NO_HUMAN_REVIEW.
+
+The reference dataset identified delayed delivery as the
+reason human review was required.
+
+This case highlights the need for improved delivery
+information extraction and risk detection.
+
+### 16.4 False Positive Analysis
+
+| Review Cause | Occurrences |
+|---|---:|
+| Low LLM confidence | 25 |
+| Inconclusive LLM answer | 18 |
+| Product or industry mismatch or unclear | 8 |
+| Missing contact information | 6 |
+| Ambiguous refund policy | 5 |
+| Missing Terms of Service | 5 |
+| No refund policy found | 3 |
+| Delivery risk | 2 |
+| Invalid LLM output | 1 |
+
+Multiple review causes may apply to the same website.
+
+Only four additional reviews were attributed exclusively
+to low confidence. Therefore, reducing the confidence
+threshold alone would not resolve most false positives.
+
+### 16.5 Evaluation Limitations
+
+The evaluation was reproduced from existing predictions
+rather than a new live assessment of all 101 websites.
+
+The reference dataset was also used during system
+development and optimization. Consequently, these results
+should not be interpreted as independent estimates of
+performance on unseen merchant websites.
+
+## 17. Supporting Evidence and Verification
+
+The following benchmark and evaluation files were saved
+locally in the docs/performance directory:
+
+- baseline_10.json
+- baseline_100.json
+- optimized_100.json
+- final_evaluation_results.json
+
+All four files passed JSON syntax validation and
+preliminary credential-pattern screening.
+
+No matching credential patterns were detected.
+Further content review is required before sharing
+raw assessment results.
+
+## 18. Final Performance and Scalability Status
+
+| Objective | Status |
+|---|---|
+| 10-site live benchmark | Completed |
+| 100-site live benchmark | Completed |
+| 101-site evaluation verification | Completed |
+| False positive and negative analysis | Completed |
+| JSON evidence validation | Completed |
+| Crawler performance optimization | Completed |
+| 100 sites within 60 seconds end-to-end | Not achieved |
+| 10,000-site scalability testing | Pending |
+| Paid-tier API performance validation | Pending |
+| Independent dataset evaluation | Pending |
+
+The system demonstrates functional merchant risk
+assessment and conservative human review routing.
+
+Further performance optimization, classification
+improvements, independent evaluation and large-scale
+testing are required before production deployment.
