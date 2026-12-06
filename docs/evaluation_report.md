@@ -442,6 +442,6 @@ goods", 5399; a mixed catalog takes the category covering most products):
 | wayfair.ca | 5311 | mostly furniture and home furnishings (5712) |
 | herschel.com | 5311 | bags and luggage (5948) |
 
-The 5311 / 5399 pair is the largest single source of MCC errors (12 of 56 wrong codes in section 14). Because the
-labels and the guide disagree here, rewording the industry list would not raise the measured accuracy until the labels
+Sites labelled 5311 are the largest single source of MCC errors: 10 of the 56 wrong codes in section 14 (MRIS chose
+5399 for 4 of them and "Other or unclear" for 4). Because the labels and the guide disagree here, rewording the industry list would not raise the measured accuracy until the labels
 are settled; the wording of the list is part of the LLM prompt, so a change also needs a new evaluation.
