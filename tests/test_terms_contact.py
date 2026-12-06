@@ -177,10 +177,32 @@ def test_contact_link_other_languages(html):
 
 
 @pytest.mark.parametrize("html", [
-    '<a href="/help">Help Centre</a>',                       # generic help / support: not contact (labelling guide)
+    '<a href="/questions">FAQ</a>',                          # a FAQ link alone is not contact (labelling guide)
+    '<a href="https://help.shop.test/faq">Frequently asked questions</a>',   # FAQ even on a help host
     '<a href="/l/contacten-en-berichten/">Contacten en Berichten</a>',   # Dutch ads category "contacts and messages"
     '<a href="/c/lenses">Contact lenses and accessories for sale</a>',
     '<a href="/a">Kontaktlinsen</a>',                        # word inside a longer word
 ])
 def test_contact_link_lookalikes_do_not_count(html):
     assert not has_contact(site(html))
+
+
+# ---------------- Contact: a help centre / customer-service page counts (labelling guide) ----------------
+@pytest.mark.parametrize("html", [
+    '<a href="/x">Help Centre</a>',
+    '<a href="/x">Customer Service</a>',
+    '<a href="/x">Kundeservice</a>',
+    '<a href="/x">Centrum Pomocy</a>',
+    '<a href="https://help.shop.test/">Get answers</a>',                     # help. host
+    '<a href="https://support.shop.test/hc/en-us">Support</a>',              # support. host
+    '<a href="/help">Need assistance?</a>',                                  # /help path
+])
+def test_help_centre_link_counts_as_contact(html):
+    assert has_contact(site(html))
+
+
+def test_direct_contact_is_preferred_as_evidence():
+    from mris.rules.policy import contact_evidence
+    s = site('<a href="/help">Help Centre</a><footer>Email us: orders@stationeryshop.ca</footer>')
+    assert contact_evidence(s).startswith("email in text")
+    assert contact_evidence(site('<a href="/help">Help Centre</a>')).startswith("help centre link")

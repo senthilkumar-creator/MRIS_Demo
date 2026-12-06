@@ -98,8 +98,11 @@ A privacy policy alone does **not** count. Check the footer, the checkout page a
 
 #### `missing_contact_info`
 `false` if **any one** of these is visible: an email address, a phone number, a contact form, a Contact page or
-link ("Contact us", "Get in touch"), or a street address. "About us" or a generic "Support" / FAQ link alone does
-**not** count. On marketplaces, contact details in sellers' listings do not count; the operator's own must.
+link ("Contact us", "Get in touch", also in other languages: "Kontakt", "Contacto"...), a help centre or
+customer-service page that offers a way to contact the merchant, or a street address. "About us" or a FAQ link alone
+does **not** count. On marketplaces, contact details in sellers' listings do not count; the operator's own must.
+(Help centres were added in December 2026; MRIS counts a link to a help centre or customer-service page, because it
+cannot see the contact option one click further in.)
 
 #### `ambiguous_refund_policy`
 Matches the MRIS flag, which covers both a **missing** and an **unclear** refund policy. `true` if **any** of:

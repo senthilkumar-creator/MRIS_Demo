@@ -416,23 +416,35 @@ accepted and these results become the new Mid.
 
 ## 15. Labels That May Conflict With the Labelling Guide
 
-Found while improving the Terms and contact rules and while checking the MCC mix-ups (December 2026). The labels were
-**not** changed: each case needs a decision by the team. Measured accuracy counts these sites as MRIS errors.
+Found while improving the Terms and contact rules and while checking the MCC mix-ups (December 2026). Each case was
+reviewed by the team; the decisions are below.
 
-**Contact information** (`docs/labelling_guide.md`: an email, phone, contact form, Contact link or street address
-counts; a generic help / support link alone does not):
+**Contact information.** Decision: a help centre or customer-service page with a contact option counts as contact
+information (`docs/labelling_guide.md` updated). The team corrected four labels from missing to present:
 
-| Site | Label | What the site shows |
+| Site | Label now | What the site shows |
 |---|---|---|
-| silvan.dk | missing | "Kontakt os" ("Contact us") link |
-| coop.dk | missing | consumer-service email link |
-| nemlig.com | missing | phone number link |
-| webstore.com.br | missing | contact form |
-| buscape.com.br | missing | only a press-office email ("Imprensa"), which may not count as the operator's contact |
-| ebaymag.com, vinted.pl, capitaloneshopping.com, shopdisney.co.uk, store.taylorswift.com, peoria.craigslist.org | present | only help-centre / help links in the crawled pages |
+| silvan.dk | present | "Kontakt os" ("Contact us") link |
+| coop.dk | present | consumer-service email link |
+| nemlig.com | present | phone number link |
+| webstore.com.br | present | contact form |
+| buscape.com.br | missing (kept) | only a press-office email ("Imprensa"), not the operator's contact |
+
+The contact rule (`src/mris/rules/policy.py`) now also accepts a help-centre or customer-service link (English and
+other languages, a `help.` / `support.` host, or a `/help` path); an FAQ link alone does not count. On the saved
+101-site crawl, with the corrected labels, the missing-contact flag goes from precision 0.20 / recall 0.83
+(tp 5, fp 20, fn 1) to **precision 0.31 / recall 0.67 (tp 4, fp 9, fn 2)**. The new miss is mercadolibre.com.ar,
+labelled missing but showing an "Ayuda" help centre; buscape.com.br is still found through its press email. Most of
+the remaining 9 false flags are pages behind JavaScript or bot protection (for example jewelosco, safeway, gymshark,
+foodpanda), where the crawler gets no footer at all.
+
+For the third evaluation's predictions (`data/eval_101_predictions_run3.csv`, made before the help-centre rule), the
+corrected labels alone move contact precision 0.21 → 0.18 and recall 0.60 → 0.83 on the fetched sites; no other measure
+changes.
 
 **Industry (MCC)** (the guide: marketplaces with many independent sellers are "Online marketplace or mixed general
-goods", 5399; a mixed catalog takes the category covering most products):
+goods", 5399; a mixed catalog takes the category covering most products). Decision: the team **kept the existing
+labels**, so these sites still count as MRIS errors:
 
 | Site | Label | Note |
 |---|---|---|
@@ -443,5 +455,6 @@ goods", 5399; a mixed catalog takes the category covering most products):
 | herschel.com | 5311 | bags and luggage (5948) |
 
 Sites labelled 5311 are the largest single source of MCC errors: 10 of the 56 wrong codes in section 14 (MRIS chose
-5399 for 4 of them and "Other or unclear" for 4). Because the labels and the guide disagree here, rewording the industry list would not raise the measured accuracy until the labels
-are settled; the wording of the list is part of the LLM prompt, so a change also needs a new evaluation.
+5399 for 4 of them and "Other or unclear" for 4). Since the labels stay as they are, the industry list in
+`config/industries.yaml` is not reworded: a rewording that follows the guide would not raise the measured accuracy on
+these sites, and it changes the LLM prompt, which needs a new evaluation.
