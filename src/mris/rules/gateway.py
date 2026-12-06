@@ -20,15 +20,18 @@ def detect_gateways(site: SiteData) -> List[str]:
     evidence = []
 
     for page in site.pages:
-        soup = BeautifulSoup(page.html, "html.parser")
+        soup = BeautifulSoup(page.html, "lxml")      # lxml: several times faster than html.parser
 
         # Scripts, embedded frames, and forms can point to an integration.
-        for element in soup.select("script[src], iframe[src], form[action]"):
+        for element in soup.find_all(["script", "iframe", "form"]):
             attribute = "action" if element.name == "form" else "src"
-            evidence.append(element[attribute].lower())
+            if element.has_attr(attribute):
+                evidence.append(element[attribute].lower())
 
         # Embedded widgets can also use provider-specific HTML markers.
-        for element in soup.select("[data-stripe], [class], [id]"):
+        for element in soup.find_all(True):
+            if not (element.has_attr("data-stripe") or element.has_attr("class") or element.has_attr("id")):
+                continue
             if element.has_attr("data-stripe"):
                 evidence.append("data-stripe")
             evidence.extend(marker.lower() for marker in element.get("class", []))
@@ -51,6 +54,12 @@ def detect_gateways(site: SiteData) -> List[str]:
 #     has_payment_frame = "<iframe" in " ".join(p.html.lower() for p in site.pages) and "pay" in " ".join(p.html.lower() for p in site.pages)
 #     return has_cart or has_checkout or has_payment_frame
 
+def _is_control(tag) -> bool:
+    """Same as the CSS selector a[href], button, input[type=submit] (type compared case-insensitively, as in HTML)."""
+    return ((tag.name == "a" and tag.has_attr("href")) or tag.name == "button"
+            or (tag.name == "input" and str(tag.get("type", "")).lower() == "submit"))
+
+
 def detect_checkout(site: SiteData) -> bool:
     """Detect checkout pages and usable cart or checkout controls."""
     signals = get_signatures()["checkout_signals"]
@@ -60,10 +69,10 @@ def detect_checkout(site: SiteData) -> bool:
         if page.page_type == "checkout":
             return True
 
-        soup = BeautifulSoup(page.html, "html.parser")
+        soup = BeautifulSoup(page.html, "lxml")
 
         # Check labels on links, buttons, and submit inputs.
-        for control in soup.select("a[href], button, input[type=submit]"):
+        for control in soup.find_all(_is_control):
             if control.has_attr("disabled") or control.get("aria-disabled") == "true":
                 continue
 

@@ -190,6 +190,11 @@ The `/scrape` response only contains bounded previews. The existing `/assess` pi
 - **Per-host limits:** `fetch.max_concurrent_per_host: 2` limits simultaneous requests to one host.
 - **Minimum host interval:** `fetch.min_host_interval_seconds: 0.2` spaces out request *starts* on a host. Can be increased to reduce site load.
 - **Chunked task creation:** `batch.chunk_size: 200` avoids queuing all 10,000 coroutines in a single `gather` call. Results remain in input order.
+- **CPU work in worker processes:** HTML parsing, text cleaning and rules run in a pool of worker processes
+  (`src/mris/cpu.py`, `fetch.cpu_workers`, default CPU cores - 1, at most 8; `0` = in the main process). Python runs
+  one thread at a time, so parsing in the main process held up every network connection: with many sites at once,
+  connections timed out and only one CPU core was used. Scripts that run the pipeline need an
+  `if __name__ == "__main__":` guard (on Windows each worker imports the script that started it).
 - **Separate RDAP slots:** `fetch.max_concurrent_domain_age: 8` protects the external domain registry service.
 - **Separate LLM slots:** `llm.max_concurrent_calls: 6` prevents slow inference from occupying web-fetch semaphore slots; existing risk/LLM code is otherwise preserved.
 - **Response bounds:** maximum 6 merchant pages × 1 MB fetched HTML each (per-site worst-case input), with limited JSON previews. Large sites should be processed in smaller chunks.
@@ -206,7 +211,7 @@ async def one(url):
     async with site_slots:
         site = await fetch_site(client, site_id, url, policy)
     # /scrape: extract summaries and return
-    # /assess: clean, run rules and lookups, drop HTML
+    # /assess: domain age lookup; clean, run rules, drop HTML in a worker process (run_cpu)
     async with llm_slots:
         llm_output = await analyze_site(llm_client, site, rules)
     return decide(site, rules, llm_output)
@@ -226,6 +231,23 @@ python scripts/benchmark_scraper.py --sites 100 --workers 50
 ```
 
 The offline run uses a mocked 20-ms network response on 100 independent mock hosts, so it verifies concurrency caps/overhead **only**. It is **not** evidence that 100 real merchants finish within 60 seconds, nor that the entire MRIS pipeline is fast enough. The true sponsor acceptance test must use 100 permitted, reachable real merchants, include domain age/rule/LLM processing as required, and be repeated for at least three trials on team hardware. Run the 10,000-site evaluation with documented results and error rates; do not claim it as complete yet.
+
+**Real-site crawl measurement (December 2026).** The 101 labelled sites, crawl, cleaning and rules only (no LLM),
+on a 16-core laptop:
+
+| | 10 sites at once | 30 sites at once | 50 sites at once |
+|---|---|---|---|
+| Before: parsing in the main process | 120-292 s | 205-212 s, 74-82 sites crawled | 122-160 s, 56-66 sites crawled |
+| After: faster parsing + worker processes | 50 s | 23-24 s | 20-22 s |
+
+Before the change, the main process used one core at 100% (160 s of CPU time in 160 s), so connections and robots.txt
+requests timed out; the shorter times at 30 and 50 only meant that more sites failed. The parsing itself was made
+about 4 times cheaper (374 to 89 CPU seconds for the same 358 pages, with identical text and rule results): the lxml
+parser instead of `html.parser`, tag searches instead of CSS selectors, and link / heading searches that parse only
+`<a>`, `<title>` and `<h1>` tags. After the change, the first run at 50 crawled 89 of 101 sites in 21.9 s; repeated runs
+the same night crawled 77-78, because Shopify-hosted stores answered `HTTP 429` (too many requests) after about 15
+crawls of the same sites in a few hours. The crawl now fits within 60 s for 100 sites; the LLM step is limited by the
+provider's token limits (see `docs/llm_detection_layer.md`).
 
 ### 3.4 Important security boundaries
 

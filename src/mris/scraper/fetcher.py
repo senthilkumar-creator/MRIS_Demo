@@ -13,6 +13,7 @@ from urllib.parse import urljoin
 import httpx
 
 from ..config import get_config
+from ..cpu import run_cpu
 from ..schema import FetchStatus, Page, SiteData
 from .dynamic_handler import fetch_dynamic_page
 from .parser import (COMMON_PATHS, find_page_links, get_domain, heading_names, is_valid_url, normalize_url,
@@ -188,7 +189,7 @@ async def fetch_site(client: httpx.AsyncClient, site_id: int, raw_url: str,
         # Pages on the merchant's site: the host given or redirected to, with or without "www.", and its
         # subdomains (help., support.). Every request still checks robots.txt of its own host.
         roots = site_roots(url, page_url)
-        links = await asyncio.to_thread(find_page_links, html, page_url, 1, roots)
+        links = await run_cpu(find_page_links, html, page_url, 1, roots)
         seen = {normalize_url(page_url)}
         wanted = _pick_links(links, seen, page_limit - 1)
 
@@ -212,7 +213,7 @@ async def fetch_site(client: httpx.AsyncClient, site_id: int, raw_url: str,
         if extra and missing and len(site.pages) > 1:
             found: dict[str, list[str]] = {}
             for p in site.pages[1:]:
-                more = await asyncio.to_thread(find_page_links, p.html, p.url, 1, roots)
+                more = await run_cpu(find_page_links, p.html, p.url, 1, roots)
                 for kind in missing:
                     if kind not in found and more.get(kind):
                         found[kind] = more[kind]
@@ -239,7 +240,7 @@ async def fetch_site(client: httpx.AsyncClient, site_id: int, raw_url: str,
             async def guess(kind: str, target: str) -> Page | None:
                 page = await follow(kind, target)
                 if (page and _has_useful_content(page.html) and normalize_url(page.url) not in seen
-                        and await asyncio.to_thread(heading_names, page.html, kind)):
+                        and await run_cpu(heading_names, page.html, kind)):
                     return page
                 return None
 

@@ -5,7 +5,7 @@ import re
 from typing import Dict, Iterable, List, Optional, Set
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, SoupStrainer
 
 PAGE_KEYWORDS: Dict[str, List[str]] = {
     "terms": ["terms of service", "terms and conditions", "terms & conditions", "terms-of-service", "/terms", "tos"],
@@ -111,7 +111,7 @@ def find_page_links(html: str, base_url: str, max_per_type: int = 1,
     "Return Policy" link beats a "Shipping and returns" link that happens to appear first.
     Each URL is used for one page type only, so no page is fetched twice.
     """
-    soup = BeautifulSoup(html, "lxml")
+    soup = BeautifulSoup(html, "lxml", parse_only=SoupStrainer("a"))   # only links are needed: much faster
     roots = set(roots) if roots else site_roots(base_url)
     scores: Dict[str, Dict[str, float]] = {kind: {} for kind in PAGE_KEYWORDS}
     order: Dict[str, int] = {}                         # first position on the page, to break ties
@@ -171,10 +171,16 @@ HEADING_WORDS: Dict[str, List[str]] = {
 def heading_names(html: str, kind: str) -> bool:
     """True if the page's <title> or <h1> names the page type ("Terms of Service", "Contact Us"). Used for pages
     found by guessing a path: many sites answer every path with their home page or an app shell."""
-    soup = BeautifulSoup(html, "lxml")
+    soup = BeautifulSoup(html, "lxml", parse_only=SoupStrainer(["title", "h1"]))
     heads = [t.get_text(" ", strip=True) for t in soup.find_all(["title", "h1"], limit=4)]
     label = " ".join(heads).lower()
     return any(_has_word(word, label) or word + "s" in label for word in HEADING_WORDS.get(kind, []))
+
+
+def _is_hidden(tag) -> bool:
+    style = tag.get("style") or ""
+    return (tag.has_attr("hidden") or tag.get("aria-hidden") == "true"
+            or "display:none" in style or "display: none" in style)
 
 
 def visible_text(html: str) -> str:
@@ -182,6 +188,6 @@ def visible_text(html: str) -> str:
     soup = BeautifulSoup(html, "lxml")
     for tag in soup(["script", "style", "noscript", "svg", "nav", "footer", "template", "head"]):
         tag.decompose()
-    for tag in soup.select('[hidden], [aria-hidden="true"], [style*="display:none"], [style*="display: none"]'):
+    for tag in soup.find_all(_is_hidden):    # same as the CSS selector [hidden], [aria-hidden="true"], [style*=...]
         tag.decompose()
     return " ".join(soup.get_text(" ", strip=True).split())
