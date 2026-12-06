@@ -3,7 +3,8 @@
 What counts as PRESENT
   Terms of Service: a link or fetched page whose text or URL says terms of service / terms of use / terms and
     conditions / terms of sale / conditions of use / user agreement (or a bare "Terms" / "T&C" link), or a page
-    that contains one of those phrases. A page the scraper typed "terms" is NOT trusted by itself.
+    that contains one of those phrases. In a URL only the last path segment counts, so
+    /terms-and-conditions/privacy-policy (another document in a "terms" folder) is not a Terms link. A page the scraper typed "terms" is NOT trusted by itself.
   Contact information: any one of
     - a mailto: link or an email address in the page text (image / file names such as logo@2x.png are ignored),
       [free-text emails, phones and addresses only count in a Contact page, header, footer or contact block; text
@@ -11,7 +12,8 @@ What counts as PRESENT
     - a tel: link, a North-American style or +international phone number, or a phone number next to a label
       such as "Phone:" / "Call",
     - a contact form (a <form> with a message box and an email or name field),
-    - a link to a Contact page ("Contact", "Contact us", "Get in touch", /contact...),
+    - a link to a Contact page ("Contact", "Contact us", "Contact support", "Get in touch", /contact..., or the same
+      in other languages: "Kontakt", "Contacto", "Contato", "Contatti", "Επικοινωνία", "お問い合わせ"...),
     - a street address ("123 Main Street") .
   "About us" and "Support" links do NOT count as contact information.
 
@@ -51,7 +53,7 @@ def _script_link_paths(script_text: str):
     terms, contact = [], []
     for path in dict.fromkeys(_SCRIPT_PATH_RE.findall(script_text.replace("\\/", "/"))):
         segs = _path_segments(path)
-        if any(TERMS_SEGMENT_RE.match(x) for x in segs) and len(terms) < 3:
+        if _terms_url(path) and len(terms) < 3:
             terms.append(path)
         if any(CONTACT_SEGMENT_RE.match(x) for x in segs) and len(contact) < 3:
             contact.append(path)
@@ -115,10 +117,23 @@ TERMS_SEGMENT_RE = re.compile(
     r"|terms?[-_]?(?:and[-_]?)?conditions?|conditions[-_]?of[-_]?(?:use|sale)|user[-_]?agreement)$")
 
 
+_LOCALE_RE = re.compile(r"^[a-z]{2}(?:[-_][a-z]{2})?$")
+
+
+def _terms_url(href: str) -> bool:
+    """The page itself is a Terms page: the LAST path segment (ignoring a language code such as /en) is a terms name.
+    /policies/terms-of-service counts; /terms-and-conditions/privacy-policy (another document in a "terms" folder)
+    does not."""
+    segs = _path_segments(href)
+    while segs and _LOCALE_RE.match(segs[-1]):
+        segs.pop()
+    return bool(segs) and TERMS_SEGMENT_RE.match(segs[-1]) is not None
+
+
 def _is_terms_link(text: str, href: str) -> bool:
     if TERMS_PHRASE_RE.search(text) or TERMS_LINK_TEXT_RE.match(text.strip()):
         return True
-    return any(TERMS_SEGMENT_RE.match(seg) for seg in _path_segments(href))
+    return _terms_url(href)
 
 
 def terms_evidence(site: SiteData) -> Optional[str]:
@@ -133,7 +148,7 @@ def terms_evidence(site: SiteData) -> Optional[str]:
             return f"terms wording in text: '{m.group()}'"
         if v.script_terms:
             return f"terms link inside page script data: {v.script_terms[0]}"
-        if any(TERMS_SEGMENT_RE.match(seg) for seg in _path_segments(page.url)):    # the fetched page itself
+        if _terms_url(page.url):                                                    # the fetched page itself
             return f"fetched page URL: {page.url[:80]}"
     return None
 
@@ -153,8 +168,19 @@ _DOT_RE = re.compile(r"\s*[\[(]\s*dot\s*[\])]\s*", re.I)
 PHONE_NA_RE = re.compile(r"(?<![\d.])(?:\+?1[\s.\-]?)?\(?[2-9]\d{2}\)?[\s.\-]\d{3}[\s.\-]\d{4}(?!\d)")
 PHONE_INTL_RE = re.compile(r"(?<![\w])\+\d{1,3}[\s.\-]?\(?\d{1,4}\)?(?:[\s.\-]?\d{2,4}){2,4}(?!\d)")
 PHONE_LABEL_RE = re.compile(r"(?:phone|tel|telephone|call|mobile|whatsapp)\b[^0-9+]{0,15}(\+?\d[\d\s().\-]{7,16}\d)", re.I)
-CONTACT_TEXT_RE = re.compile(r"^(?:contact(?:\s+us)?|get\s+in\s+touch|reach\s+us|contact\s+(?:page|form|info(?:rmation)?))$", re.I)
-CONTACT_SEGMENT_RE = re.compile(r"^(?:contact|contact[-_]?us|contactus|get[-_]in[-_]touch|reach[-_]us|contact[-_]info(?:rmation)?)$")
+CONTACT_TEXT_RE = re.compile(
+    r"^(?:contact(?:\s+(?:us|page|form|info(?:rmation)?|support|our\s+team|customer\s+(?:service|care|support)))?"
+    r"|get\s+in\s+touch|reach\s+us)$", re.I)
+# "Contact" in other languages, searched in short link texts ("Store - Opening hours - Contact" in Greek).
+FOREIGN_CONTACT_RE = re.compile(
+    r"(?<!\w)(?:kontakt(?:os|ai)?|kontaktiere\s+uns|kontakta\s+oss|contacto|cont[aá]ctanos|contatos?|fale\s+conosco"
+    r"|contatti|contattaci|contactez[-\s]nous|nous\s+contacter|hubungi\s+kami|iletişim|kapcsolat|yhteystiedot"
+    r"|ota\s+yhteyttä|контакты|связаться\s+с\s+нами|liên\s+hệ|επικοινων\w*)(?!\w)"
+    r"|お問い合わせ|問い合わせ|联系我们|聯絡我們|문의하기|연락처|ติดต่อเรา", re.I)
+_SHORT_LINK_TEXT = 60
+CONTACT_SEGMENT_RE = re.compile(
+    r"^(?:contact|contact[-_]?us|contactus|get[-_]in[-_]touch|reach[-_]us|contact[-_]info(?:rmation)?"
+    r"|kontakt|contacto|contato|contatti|contactez[-_]nous|nous[-_]contacter|iletisim|hubungi[-_]kami)$")
 ADDRESS_RE = re.compile(
     r"\b\d{1,6}\s+(?:[A-Z0-9][A-Za-z0-9.'\-]*\s+){1,4}"
     r"(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Dr|Lane|Ln|Way|Court|Ct|Place|Pl|Highway|Hwy|Trail|Tr)\b\.?")
@@ -191,6 +217,8 @@ def _is_contact_link(text: str, href: str) -> bool:
     if low.startswith("tel:"):
         return _digits(low) >= 7
     if CONTACT_TEXT_RE.match(text.strip()):
+        return True
+    if len(text) <= _SHORT_LINK_TEXT and FOREIGN_CONTACT_RE.search(text):
         return True
     return any(CONTACT_SEGMENT_RE.match(seg) for seg in _path_segments(href))
 
