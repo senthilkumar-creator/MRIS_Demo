@@ -109,7 +109,8 @@ def parse_llm_json(raw: str, asked: Optional[Iterable[str]] = None) -> LLMResult
 
 
 MAX_ATTEMPTS = 3            # one call plus up to two retries
-MAX_RETRY_WAIT = 30.0       # seconds; a rate limit asking for longer fails this site instead of stalling the batch
+MAX_RETRY_WAIT = 60.0       # seconds; a rate limit asking for longer fails this site instead of stalling the batch
+MAX_RATE_LIMIT_RETRIES = 4  # extra tries after HTTP 429; they do not use up MAX_ATTEMPTS
 
 
 async def analyze_site(client: httpx.AsyncClient, site: SiteData, rules: Optional[RuleResult] = None,
@@ -133,7 +134,9 @@ async def analyze_site(client: httpx.AsyncClient, site: SiteData, rules: Optiona
     cached = cache.get(cache_key) if use_cache else None
     max_tokens = int(cfg.get("max_output_tokens", 120))
     last_error = ""
-    for _ in range(MAX_ATTEMPTS):
+    attempts = rate_limited = 0
+    while attempts < MAX_ATTEMPTS:
+        attempts += 1
         try:
             raw = cached if cached is not None else await chat_json(client, messages, max_tokens)
             cached = None                        # a cached answer that fails to parse is not used again
@@ -154,9 +157,11 @@ async def analyze_site(client: httpx.AsyncClient, site: SiteData, rules: Optiona
                 max_tokens *= 2                  # reasoning used up the output budget: double it (400 -> 800 -> 1600)
             elif e.status == 429:
                 wait = e.retry_after if e.retry_after is not None else 5.0
-                if wait > MAX_RETRY_WAIT:
+                rate_limited += 1
+                if wait > MAX_RETRY_WAIT or rate_limited > MAX_RATE_LIMIT_RETRIES:
                     break
                 await asyncio.sleep(wait)
+                attempts -= 1                    # waiting out a rate limit is not a failed attempt
             elif e.status is not None and 400 <= e.status < 500:
                 break                            # e.g. wrong API key or model name: retrying will not help
     return LLMResult(valid=False, error=last_error)

@@ -197,7 +197,12 @@ What the code does:
 
 - **Pacing** (`llm/client.py`, `TokenPacer`): reads `x-ratelimit-remaining-tokens` / `x-ratelimit-reset-tokens`
   from each response and waits before a call that would exceed the budget, instead of failing with HTTP 429
-  (`llm.rate_limit_pacing`, `expected_output_tokens`, `max_pacing_wait_seconds`).
+  (`llm.rate_limit_pacing`, `expected_output_tokens`, `max_pacing_wait_seconds`). Until the first response has
+  reported the budget, only one call is in flight (otherwise the first burst of parallel calls alone exceeds a
+  free-tier limit), and tokens reserved by calls still in flight are subtracted from the budget a response
+  reports. HTTP 429 answers are retried after `retry-after` (up to 60 s, at most 4 times) without using up the
+  normal attempts. Measured on the Groq free tier: 15 sites with 6 parallel calls, no 429 failures (before the
+  fix, 24 of 101 sites failed).
 - **Answer cache** (`llm/cache.py`): answers are stored under a hash of model + messages, so an unchanged site
   is not sent again (`llm.cache_enabled` or `MRIS_LLM_CACHE=1`, `cache_ttl_days`). Off by default, because
   stability runs must call the model every time.
