@@ -42,7 +42,8 @@ llm:
   cache_dir: .cache/llm
   cache_ttl_days: 7
 decision:
-  confidence_threshold: 0.7      # LLM field below this = uncertain -> HUMAN_REVIEW
+  confidence_threshold: 0.7      # LLM field below this = uncertain -> HUMAN_REVIEW (evaluated on 101 labelled
+                                 # sites: see docs/triage_decision_engine.md section 6.1)
   domain_age_days_threshold: 180
   review_on_young_domain: true   # the proposal example routes young domains to review; set false to only note them
   max_delivery_days: 14          # stated delivery time above this (in days) = delivery timeline risk
