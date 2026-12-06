@@ -145,3 +145,42 @@ def test_script_data_other_sites_and_unrelated_paths_do_not_count():
 @pytest.mark.parametrize("path", ["/info/termsofuse.html", "/legal/termsofservice", "/termsandconditions", "/terms_conditions"])
 def test_more_terms_url_spellings(path):
     assert has_terms(site(f'<footer><a href="{path}">Legal</a></footer>'))
+
+
+# ---------------- Terms: only the last path segment of a URL counts ----------------
+@pytest.mark.parametrize("href,expected", [
+    ("/terms-and-conditions/privacy-policy", False),       # another document inside a "terms" folder
+    ("/customerservice/terms-and-conditions/price-disclaimer", False),
+    ("/policies/terms-of-service", True),
+    ("/legal/terms/", True),
+    ("/terms-of-use/en", True),                             # language code after the terms segment
+    ("/terms-and-conditions/en-us", True),
+])
+def test_terms_url_last_segment(href, expected):
+    assert has_terms(site(f'<footer><a href="{href}">Read</a></footer>')) is expected
+
+
+# ---------------- Contact: other languages and longer English link texts ----------------
+@pytest.mark.parametrize("html", [
+    '<a href="/pomoc/artykul-kontakt">Kontakt</a>',                                  # Polish / German / Danish
+    '<a href="/kundeservice">Kontakt os</a>',
+    '<a href="/ayuda">Contáctanos</a>',
+    '<a href="/fale">Fale conosco</a>',
+    '<a href="/store.html">Το κατάστημα - Ωράριο - Επικοινωνία</a>',               # "Store - Opening hours - Contact"
+    '<a href="/inquiry">お問い合わせ</a>',
+    '<a href="/pages/support">Contact Support</a>',
+    '<a href="/help">Contact Customer Service</a>',
+    '<a href="/kontakt">Hilfe</a>',                                                  # URL segment
+])
+def test_contact_link_other_languages(html):
+    assert has_contact(site(html))
+
+
+@pytest.mark.parametrize("html", [
+    '<a href="/help">Help Centre</a>',                       # generic help / support: not contact (labelling guide)
+    '<a href="/l/contacten-en-berichten/">Contacten en Berichten</a>',   # Dutch ads category "contacts and messages"
+    '<a href="/c/lenses">Contact lenses and accessories for sale</a>',
+    '<a href="/a">Kontaktlinsen</a>',                        # word inside a longer word
+])
+def test_contact_link_lookalikes_do_not_count(html):
+    assert not has_contact(site(html))
