@@ -1,0 +1,102 @@
+url,reviewer,decision,industry_id,mcc,naics,declared_mcc,product_match,delayed_delivery,restricted_goods,missing_terms_of_service,ambiguous_refund_policy,missing_contact_info,notes
+bang-olufsen.com,S,Human_review,7,5732,449210,,TRUE,yes,no,no,no,no,Human review for delayed delivery
+gatry.com,S,Human_review,9,5311,455110,,TRUE,yes,no,yes,yes,yes,"Human review for delayed delivery, missing terms, ambiguous refund policy, missing contact"
+lidl.de,S,Human_review,9,5311,455110,,TRUE,no,no,yes,yes,yes,"Human review for missing terms, ambiguous refund policy, missing contact"
+ebaymag.com,S,Human_review,10,5399,455219,,TRUE,yes,no,no,yes,no,"Human review for delayed delivery, ambiguous refund policy"
+petsmart.ca,S,No_review,25,5995,459910,,TRUE,no,no,no,no,no,
+jewelosco.com,S,Human_review,11,5411,445110,,TRUE,yes,yes,no,yes,no,"Human review for delayed delivery, restricted goods (pharmacy, supplement, alcohol, wine, beer), ambiguous refund policy"
+safeway.com,S,Human_review,11,5411,445110,,TRUE,yes,yes,no,yes,no,"Human review for delayed delivery, restricted goods (beer), ambiguous refund policy"
+drsquatch.com,S,No_review,17,5977,456120,,TRUE,no,no,no,no,no,
+curiada.com,S,Human_review,13,5921,445320,,TRUE,no,yes,no,yes,no,"Human review for restricted goods (alcohol), ambiguous refund policy"
+gumtree.com,S,Human_review,10,5399,455219,,TRUE,no,yes,no,yes,no,"Human review for restricted goods (casino), ambiguous refund policy"
+toyco.co.nz,S,Human_review,27,5251,444140,,TRUE,yes,no,yes,yes,yes,"Human review for delayed delivery, missing terms, ambiguous refund policy, missing contact"
+canadiantire.ca,S,No_review,9,5311,455110,,TRUE,no,no,no,no,no,
+coop.dk,S,Human_review,11,5411,445110,,TRUE,yes,no,yes,yes,no,"Human review for delayed delivery, missing terms, ambiguous refund policy"
+silvan.dk,S,Human_review,6,5719,449129,,TRUE,yes,no,yes,yes,no,"Human review for delayed delivery, missing terms, ambiguous refund policy"
+teufel.de,S,Human_review,7,5732,449210,,TRUE,no,no,yes,yes,no,"Human review for missing terms, ambiguous refund policy"
+lapaksatwa.co.id,S,Human_review,25,5995,459910,,TRUE,yes,no,yes,yes,no,"Human review for delayed delivery, missing terms, ambiguous refund policy"
+booking.com,S,Human_review,47,4722,561510,,TRUE,yes,no,no,yes,no,"Human review for delayed delivery, ambiguous refund policy"
+amso.pl,S,No_review,7,5732,449210,,TRUE,no,no,no,no,no,
+console5.com,S,Human_review,32,5816,513210,,TRUE,no,no,yes,yes,no,"Human review for missing terms, ambiguous refund policy"
+gymshark.com,S,No_review,46,7997,713940,,TRUE,no,no,no,no,no,
+dunkindonuts.com,H,No_review,15,5814,722513,,TRUE,no,no,no,no,no,
+xl-byg.dk,H,Human_review,6,5719,449129,,TRUE,yes,no,yes,no,no,"Human review for delayed delivery, missing terms"
+matias.store,H,Human_review,8,5734,449210,,TRUE,no,no,yes,no,no,Human review for missing terms
+buscape.com.br,H,Human_review,7,5732,449210,,TRUE,yes,no,yes,yes,yes,"Human review for delayed delivery, missing terms, ambiguous refund policy, missing contact"
+harveynorman.com.au,H,No_review,7,5732,449210,,TRUE,no,no,no,no,no,
+le-kiosque-a-pizzas.com,H,Human_review,15,5814,722513,,TRUE,yes,no,no,yes,no,"Human review for delayed delivery, ambiguous refund policy"
+nemlig.com,H,Human_review,11,5411,445110,,TRUE,yes,yes,yes,yes,no,"Human review for delayed delivery, restricted goods (wine), missing terms, ambiguous refund policy"
+wayfair.ca,H,Human_review,9,5311,455110,,TRUE,yes,no,yes,no,no,"Human review for delayed delivery, missing terms"
+taniaksiazka.pl,H,Human_review,33,5815,516210,,TRUE,yes,no,yes,yes,no,"Human review for delayed delivery, missing terms, ambiguous refund policy"
+goapotik.com,H,Human_review,16,5912,456110,,TRUE,yes,no,no,yes,no,"Human review for delayed delivery, ambiguous refund policy"
+zalando.dk,H,Human_review,17,5977,456120,,TRUE,yes,no,yes,no,yes,"Human review for delayed delivery, missing terms, missing contact"
+webstore.com.br,H,Human_review,10,5399,455219,,TRUE,yes,no,yes,yes,no,"Human review for delayed delivery, missing terms, ambiguous refund policy"
+marktplaats.nl,H,Human_review,21,5945,459120,,TRUE,no,no,yes,yes,no,"Human review for missing terms, ambiguous refund policy"
+ikea.co.id,H,Human_review,5,5712,449110,,TRUE,yes,no,yes,yes,no,"Human review for delayed delivery, missing terms, ambiguous refund policy (contact corrected 2026-12-06: customer-service contact page with phone)"
+e.leclerc,H,No_review,9,5311,455110,,TRUE,no,no,no,no,no,
+letgo.com,H,Human_review,6,5719,449129,,TRUE,yes,yes,no,yes,no,"Human review for delayed delivery, restricted goods (beer), ambiguous refund policy"
+hema.nl,H,Human_review,1,5691,458110,,TRUE,no,no,yes,no,no,Human review for missing terms
+mercadolibre.com.ar,H,Human_review,7,5732,449210,,TRUE,no,no,yes,yes,yes,"Human review for missing terms, ambiguous refund policy, missing contact"
+sengoku.co.jp,H,Human_review,7,5732,449210,,TRUE,no,no,yes,no,no,Human review for missing terms
+mineolafashion.com,H,Human_review,1,5691,458110,,TRUE,yes,no,no,yes,no,"Human review for delayed delivery, ambiguous refund policy (terms corrected 2026-12-06: /terms-conditions/ page exists)"
+vinted.pl,J,Human_review,1,5691,458110,,TRUE,yes,no,no,yes,no,"Human review for delayed delivery, ambiguous refund policy"
+torpedo7.co.nz,J,Human_review,20,5941,459110,,TRUE,yes,no,no,no,no,Human review for delayed delivery
+store.taylorswift.com,J,No_review,1,5691,458110,,TRUE,no,no,no,no,no,
+peoria.craigslist.org,J,Human_review,9,5311,455110,,TRUE,yes,no,no,yes,no,"Human review for delayed delivery, ambiguous refund policy"
+herschel.com,J,No_review,9,5311,455110,,TRUE,no,no,no,no,no,
+capitaloneshopping.com,J,Human_review,9,5311,455110,,TRUE,yes,no,no,yes,no,"Human review for delayed delivery, ambiguous refund policy"
+merch.oversimplified.tv,J,Human_review,1,5691,458110,,TRUE,yes,no,no,no,no,Human review for delayed delivery
+gameexplorers.gr,J,Human_review,21,5945,459120,,TRUE,no,no,no,yes,no,Human review for ambiguous refund policy
+foodpanda.ph,J,Human_review,15,5814,722513,,TRUE,no,no,no,yes,no,Human review for ambiguous refund policy
+amazon.sg,J,No_review,22,5942,459210,,TRUE,no,no,no,no,no,
+els.id,J,Human_review,8,5734,449210,,TRUE,yes,no,no,yes,no,"Human review for delayed delivery, ambiguous refund policy"
+kjell.com,J,Human_review,9,5311,455110,,TRUE,no,no,no,yes,no,Human review for ambiguous refund policy
+shopdisney.co.uk,J,Human_review,24,5947,459420,,TRUE,no,no,no,yes,no,Human review for ambiguous refund policy
+matahari.com,J,Human_review,1,5691,458110,,TRUE,yes,no,no,yes,no,"Human review for delayed delivery, ambiguous refund policy"
+zooplus.fr,J,Human_review,25,5995,459910,,TRUE,no,no,no,yes,no,Human review for ambiguous refund policy
+sweelee.co.id,J,No_review,7,5732,449210,,TRUE,no,no,no,no,no,
+emp.de,J,Human_review,1,5691,458110,,TRUE,yes,no,no,yes,no,"Human review for delayed delivery, ambiguous refund policy"
+villman.com,J,Human_review,8,5734,449210,,TRUE,yes,no,no,yes,no,"Human review for delayed delivery, ambiguous refund policy"
+sleepnumber.com,J,Human_review,5,5712,449110,,TRUE,yes,no,no,no,no,Human review for delayed delivery
+bushiroad-store.com,J,Human_review,33,5815,516210,,TRUE,yes,no,no,no,no,Human review for delayed delivery
+prettylittlething.com,K,No_review,1,5691,458110,,TRUE,no,no,no,no,no,
+harveynorman.co.nz,K,No_review,7,5732,449210,,TRUE,no,no,no,no,no,
+store.arduino.cc,K,No_review,8,5734,449210,,TRUE,no,no,no,no,no,
+lazada.co.th,K,No_review,17,5977,456120,,TRUE,no,no,no,no,no,
+wickes.co.uk,K,No_review,27,5251,444140,,TRUE,no,no,no,no,no,
+warehousefashion.com,K,No_review,1,5691,458110,,TRUE,no,no,no,no,no,
+thomannmusic.com,K,No_review,22,5942,459210,,TRUE,no,no,no,no,no,
+zalora.com.ph,K,Human_review,1,5691,458110,,TRUE,yes,no,no,no,no,Human review for delayed delivery
+internationaljock.com,K,Human_review,1,5691,458110,,TRUE,yes,no,no,no,no,Human review for delayed delivery
+thirddayco.com,K,No_review,46,7997,713940,,TRUE,no,no,no,no,no,
+shopgoodwill.com,K,Human_review,9,5311,455110,,TRUE,yes,no,no,yes,no,"Human review for delayed delivery, ambiguous refund policy"
+nike.com,K,No_review,1,5691,458110,,TRUE,no,no,no,no,no,
+kmart.co.nz,K,Human_review,9,5311,455110,,TRUE,no,yes,no,no,no,"Human review for restricted goods (adult, wine)"
+marks.com,K,No_review,1,5691,458110,,TRUE,no,no,no,no,no,
+castlemaniagames.com,K,No_review,32,5816,513210,,TRUE,no,no,no,no,no,
+harrys.com,K,Human_review,17,5977,456120,,TRUE,yes,no,no,yes,no,"Human review for delayed delivery, ambiguous refund policy"
+shopmyexchange.com,K,No_review,9,5311,455110,,TRUE,no,no,no,no,no,
+lazada.com.ph,K,No_review,9,5311,455110,,TRUE,no,no,no,no,no,
+lifestraw.com,K,No_review,11,5411,445110,,TRUE,no,no,no,no,no,
+dtlr.com,K,No_review,1,5691,458110,,TRUE,no,no,no,no,no,
+sallybeauty.com,T,No_review,17,5977,456120,,TRUE,no,no,no,no,no,
+lookfantastic.com,T,No_review,17,5977,456120,,TRUE,no,no,no,no,no,
+ewtnreligiouscatalogue.com,T,No_review,3,5944,458310,,TRUE,no,no,no,no,no,
+swatch.com,T,No_review,3,5944,458310,,TRUE,no,no,no,no,no,
+dorothyperkins.com,T,No_review,1,5691,458110,,TRUE,no,no,no,no,no,
+noelleeming.co.nz,T,No_review,7,5732,449210,,TRUE,no,no,no,no,no,
+overstock.com,T,No_review,5,5712,449110,,TRUE,no,no,no,no,no,
+muji.us,T,No_review,1,5691,458110,,TRUE,no,no,no,no,no,
+instant-gaming.com,T,Human_review,21,5945,459120,,TRUE,yes,no,no,no,no,Human review for delayed delivery
+beautyhaul.com,T,No_review,17,5977,456120,,TRUE,no,no,no,no,no,
+tedbaker.com,T,No_review,1,5691,458110,,TRUE,no,no,no,no,no,
+thepremierstore.com,T,No_review,1,5691,458110,,TRUE,no,no,no,no,no,
+forever21.com,T,No_review,1,5691,458110,,TRUE,no,no,no,no,no,
+us.shop.realmadrid.com,T,No_review,1,5691,458110,,TRUE,no,no,no,no,no,
+marksandspencer.com,T,Human_review,1,5691,458110,,TRUE,no,yes,no,no,no,"Human review for restricted goods (wine, alcohol)"
+bedbathandbeyond.com,T,No_review,5,5712,449110,,TRUE,no,no,no,no,no,
+us.boohoo.com,T,No_review,1,5691,458110,,TRUE,no,no,no,no,no,
+suitsupply.com,T,No_review,1,5691,458110,,TRUE,no,no,no,no,no,
+reebok.com,T,No_review,2,5661,458210,,TRUE,no,no,no,no,no,
+shop.foofighters.com,T,No_review,1,5691,458110,,TRUE,no,no,no,no,no,
+theconsoleclub.gr,T,Human_review,21,5945,459120,,TRUE,yes,no,yes,yes,no,"Human review for delayed delivery, missing terms, ambiguous refund policy"

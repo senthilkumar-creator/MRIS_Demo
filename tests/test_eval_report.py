@@ -51,6 +51,7 @@ def test_report_figures(tmp_path):
     assert out["mcc_mixups"] == [{"label": "5651", "mris": "5699", "sites": 1}]
     cat = out["per_category"][0]
     assert (cat["sites"], cat["mcc_correct"], cat["label_review"], cat["mris_review"], cat["missed"]) == (2, 1, 1, 1, 1)
+    assert (cat["extra_reviews"], cat["flag_tp"], cat["flag_fp"], cat["flag_fn"]) == (1, 0, 1, 1)
 
 
 def test_automation_rate_is_the_share_of_low_risk_sites_approved():
