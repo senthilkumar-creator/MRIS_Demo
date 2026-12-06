@@ -91,27 +91,30 @@ set, and improves at least one of them.
 
 | Set | Sites | Use |
 |---|---|---|
-| Development set: `data/List_100SItes_ManualData.csv` | 101 | Tuning and investigation: threshold, prompt wording, calibration |
-| Test set: `data/labels_test.csv` | about 50 (to be labelled) | Final figures only. Not looked at while tuning. |
-| Double-check set: `data/labels_double_check.csv` | sites from the development set | A second, independent labeller, to measure label agreement |
+| Development set: `data/List_100SItes_ManualData.csv` | 101 | Tuning (threshold, prompt wording, detection and crawler changes) and all reported figures |
+
+**Scope.** Only this set is labelled. A separate test set (`data/labels_test.csv`, 50 sites selected) and a
+double-check set for labeller agreement (`data/labels_double_check.csv`, 25 sites) were planned but are out of scope
+for this project (decided December 2026). The files and `scripts/select_label_sites.py` remain for later use.
 
 The sites were chosen by `scripts/select_label_sites.py select`, which balances likely-risky and ordinary sites and
 limits sites per brand. Labels follow `docs/labelling_guide.md`. The development set has 56 HUMAN_REVIEW and 45
 NO_HUMAN_REVIEW labels.
 
-**Why two sets:** settings tuned on a set look better on that set than they are. The threshold check
-(`triage_decision_engine.md` section 6.1) used a 63 / 32 split of the development set as a stopgap. Final figures
-must come from the test set.
+**Consequence:** settings tuned on a set look better on that set than they are. All figures in this plan and in
+`evaluation_report.md` come from the same 101 sites used for tuning, so they are likely somewhat optimistic for new
+sites. The threshold check (`triage_decision_engine.md` section 6.1) used a 63 / 32 split of the set as a partial
+safeguard. If an unbiased figure is needed later, labelling a second set is the first step.
 
 ### 4.2 Label quality
 
 - Each label file passes the checklist in section 6 of the labelling guide.
-- **Agreement between labellers** is measured on the double-check set:
-  `python scripts/select_label_sites.py agreement data/labels_dev.csv data/labels_double_check.csv`.
-  **Reference:** at least 80% agreement on `decision` and on each flag. Columns below that need clearer rules in the
-  labelling guide before their metrics are trusted.
-- Labels that the evaluation shows to be doubtful are re-checked by a second person and corrected, with a note.
-  Open cases: lidl.de (restricted goods) and toyco.co.nz (industry 27, Hardware).
+- Each site was labelled by one reviewer. **Agreement between labellers was not measured** (out of scope, see 4.1);
+  if it is measured later, use `python scripts/select_label_sites.py agreement <labels> <second labels>` and treat
+  columns below about 80% agreement as needing clearer rules in the labelling guide.
+- Labels that the evaluation shows to be doubtful are re-checked against the live site and corrected, with a note in
+  the label file. Corrected in December 2026: mineolafashion.com (Terms of Service) and ikea.co.id (contact
+  information). Open cases: lidl.de (restricted goods) and toyco.co.nz (industry 27, Hardware).
 
 ## 5. Metrics
 
@@ -190,9 +193,10 @@ High for every flag: recall ≥ 0.80 and precision ≥ 0.60.
 - **Automation rate ≥ 50%.** The tool is useful when it takes at least half of the routine low-risk sites off the
   reviewers.
 - **Routing agreement ≥ 75%, flag recall ≥ 0.80 and precision ≥ 0.60.** A clear improvement on the current results.
-  Recall is set higher than precision because a missed risk costs more than an extra review. Once agreement between
-  labellers is measured (section 4.2), these levels should not exceed it: MRIS cannot be expected to agree with one
-  labeller more often than two labellers agree with each other.
+  Recall is set higher than precision because a missed risk costs more than an extra review. Agreement between
+  labellers was not measured (section 4.2). For judgement-based flags such as an ambiguous refund policy, two
+  labellers may agree less often than these levels, and MRIS cannot be expected to agree with one labeller more
+  often than two labellers agree with each other.
 - **MCC / NAICS ≥ 70%.** Exact codes are strict; neighbouring codes such as 5311 / 5399 are hard to tell apart even
   for reviewers.
 - **Accuracy ≥ 85% at confidence ≥ 0.9.** A high confidence should mean a mostly correct answer.
@@ -238,7 +242,7 @@ python scripts/eval_report.py data/List_100SItes_ManualData.csv <predictions.csv
 | Model or provider | Benchmark (3.4) + evaluation on the development set |
 | Confidence threshold, factors or caps | Re-route the saved predictions; evaluation only if facts are affected |
 | Crawler or text selection (changes what the model reads) | Evaluation on the development set |
-| Before a final report or release | Evaluation on the test set, with 3 runs for stability |
+| Before a final report or release | Evaluation on the development set, with 3 runs for stability |
 
 ### 7.3 Before and after comparisons
 
@@ -249,11 +253,13 @@ the second run, which led to the unknown-industry rule.
 
 ### 7.4 Confidence calibration
 
-Raw confidence ranks answers but is not a probability. Once the test set is labelled:
+Raw confidence ranks answers but is not a probability. Calibration is **out of scope**: a calibration fitted on the
+101 sites could not be checked on sites it was not fitted on (section 4.1), so MRIS uses raw scores with the 0.7
+threshold evaluated in `triage_decision_engine.md` section 6.1. If a second set is labelled later:
 
 1. fit the calibration on the development set:
    `python -m mris.eval.run_eval data/List_100SItes_ManualData.csv --write-calibration config/calibration.yaml`
-2. check it on the test set (accuracy per band should match the calibrated confidence);
+2. check it on the second set (accuracy per band should match the calibrated confidence);
 3. evaluate the threshold again with calibrated scores, using the method of `triage_decision_engine.md`
    section 6.1.
 
@@ -295,8 +301,8 @@ Each reported evaluation states:
 | Threshold evaluated on labelled data | Done (`triage_decision_engine.md` section 6.1) |
 | Second evaluation after detection fixes | Done (`evaluation_report.md` section 13) |
 | Third evaluation after policy-page discovery | Done (`evaluation_report.md` section 14; 26 changed sites re-run) |
-| Labeller agreement on the double-check set | Open |
-| Test set labelled and evaluated | Open |
+| Labeller agreement on the double-check set | Out of scope (one labelled set, section 4.1) |
+| Test set labelled and evaluated | Out of scope; figures come from the development set (section 4.1) |
 | Stability over 3 runs | Open (budget) |
-| Confidence calibration fitted and checked | Open (needs the test set) |
+| Confidence calibration fitted and checked | Out of scope (needs a second labelled set, section 7.4) |
 | Reference levels defined (section 6) | Done; Mid from the third evaluation |

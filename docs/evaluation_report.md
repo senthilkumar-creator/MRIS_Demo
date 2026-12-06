@@ -235,13 +235,14 @@ waiting when the budget allows it.
 
 ## 11. Limitations
 
-- **One labelled set.** The 101 sites were used both to evaluate and to check the threshold (with a 63 / 32 split). A
-  second, untouched labelled set is needed for a final, unbiased figure.
+- **One labelled set.** The 101 sites were used both to tune MRIS (threshold, prompt, detection fixes, crawler) and
+  to measure it (the threshold check used a 63 / 32 split), so the figures are likely somewhat optimistic for new
+  sites. A separate test set was planned but is out of scope (`llm_validation_plan.md` section 4.1).
 - **Small groups.** Most industries have fewer than 5 sites. Restricted goods has 7 positive labels.
 - **No product mismatches** in the labels, so that check is not evaluated.
 - **Labels.** Each site was labelled by one reviewer. A few labels are questionable (lidl.de restricted goods,
   toyco.co.nz industry 27 Hardware), and agreement between
-  reviewers has not been measured (`scripts/select_label_sites.py agreement`).
+  reviewers was not measured (out of scope).
 - **One run.** LLM answers vary slightly between runs. Stability (`run_eval ... 3`) was not measured in this run.
 - **Mostly large retailers.** Large retailers use bot protection and many pages, which makes crawling harder than for
   the typical small merchant.
@@ -257,7 +258,8 @@ In order of expected effect on the review share, without raising the false-negat
    dates, are extracted. Otherwise treat the answer as uncertain.
 3. **Fix the `restricted_conf` wording** in the prompt (certainty of the answer, not the probability of restricted goods).
 4. **Clarify neighbouring industry codes** (5311 / 5399, 5812 / 5814, 5732 / 5734) in `config/industries.yaml`.
-5. **Label a second set** (the 48 remaining test sites) and use it for the final figures and the confidence calibration.
+5. **A second labelled set** would give unbiased final figures and allow confidence calibration. It is out of scope
+   for this project (`llm_validation_plan.md` section 4.1).
 
 After changes 1-3, run this evaluation again with the same command and compare with this report.
 

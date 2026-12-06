@@ -33,6 +33,10 @@ disagree by design rather than by error.
 
 ## 3. Files and workflow
 
+> **Scope (December 2026):** only the 101-site set `data/List_100SItes_ManualData.csv` was labelled, and all reported
+> figures come from it. The dev / test / double-check split below is the original plan, kept for later use
+> (`docs/llm_validation_plan.md` section 4.1).
+
 `scripts/select_label_sites.py` creates the files (see its `--help`):
 
 | File | Who uses it | Content |
