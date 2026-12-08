@@ -52,7 +52,6 @@ def test_assess_endpoint_end_to_end():
             "review_reasons",
             "has_working_checkout",
             "detected_gateways",
-            "gateway_evidence",
             "industry_classification",
             "product_industry_match",
             "risk_flags",

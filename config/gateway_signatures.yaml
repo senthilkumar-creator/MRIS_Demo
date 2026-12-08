@@ -3,10 +3,10 @@
 # Per provider:
 #   code:  substrings searched in the site's own code: script / iframe / link / form addresses, <meta> tags,
 #          class and id names, data-* attribute names and inline <script> text. Keep them specific (SDK domains,
-#          widget names): a match here means the provider is wired into the page ("site code").
+#          widget names): a match means the provider is wired into the page.
 #   name:  regular expression for the provider's name, searched only in payment icons (<img> src / alt / title)
 #          and links (<a href>) that also mention payment ("pay", "card", "wallet", "checkout", "method").
-#          A match here means the site shows the provider as a way to pay ("payment icon or link").
+#          A match means the site shows the provider as a way to pay.
 #          The name must not be part of a longer word ("striped" is not Stripe). Leave it out when the name is an
 #          ordinary word (Square).
 # A cdn.shopify.com script alone is not a gateway: it shows the shop platform, not Shopify Payments / Shop Pay.

@@ -8,13 +8,12 @@ does not reach; the icons, links and settings on the other pages are what remain
 """
 import re
 from functools import lru_cache
-from typing import Dict, List, Tuple
+from typing import List, Tuple
 from ..config import get_signatures
 from ..schema import SiteData
 
 from bs4 import BeautifulSoup
 
-CODE, ICON = "site code", "payment icon or link"
 _PAYMENT_CONTEXT = re.compile(r"pay|card|wallet|checkout|tender|method")
 # Settings in inline scripts such as "paymentProvider":"stripe,atome" (bang-olufsen.com).
 _PROVIDER_SETTING = re.compile(r"payment_?providers?\W{1,8}([a-z0-9_, -]{2,80})")
@@ -59,22 +58,15 @@ def _collect(site: SiteData) -> Tuple[List[str], List[str]]:
     return code, [i for i in icons if _PAYMENT_CONTEXT.search(i)]
 
 
-def gateway_evidence(site: SiteData) -> Dict[str, str]:
-    """{provider: where it was found}: "site code" (wired into the page) or "payment icon or link"."""
+def detect_gateways(site: SiteData) -> List[str]:
+    """Provider ids found in the site's code or in its payment icons and payment links."""
     code, icons = _collect(site)
     settings = " ".join(m.group(1) for c in code if "payment" in c for m in _PROVIDER_SETTING.finditer(c))
-    found: Dict[str, str] = {}
-    for provider, needles, name in _patterns():
-        if any(n in c for n in needles for c in code) or (name and name.search(settings)):
-            found[provider] = CODE
-        elif name and any(name.search(i) for i in icons):
-            found[provider] = ICON
-    return dict(sorted(found.items()))
-
-
-def detect_gateways(site: SiteData) -> List[str]:
-    """Provider ids found anywhere (see gateway_evidence for where)."""
-    return list(gateway_evidence(site))
+    return sorted(
+        provider for provider, needles, name in _patterns()
+        if any(n in c for n in needles for c in code)
+        or (name and (name.search(settings) or any(name.search(i) for i in icons)))
+    )
 
 
 # def detect_checkout(site: SiteData) -> bool:

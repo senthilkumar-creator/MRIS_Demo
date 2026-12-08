@@ -63,7 +63,6 @@ The implementation also includes the following additional fields:
 | Field | Data Type | Description |
 |---|---|---|
 | risk_confidence | Object | Confidence scores for LLM risk assessments |
-| gateway_evidence | Object | Where each detected gateway was found: `"site code"` (an SDK script, widget, checkout button or payment setting in the page) or `"payment icon or link"` (a payment-method icon or a payment help link). Keys are the same provider ids as in detected_gateways |
 | fetch_status | String | Website retrieval status |
 | error | String or null | Website retrieval error information |
 

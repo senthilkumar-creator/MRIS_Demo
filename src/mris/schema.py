@@ -68,7 +68,6 @@ class RestrictedHit(BaseModel):
 
 class RuleResult(BaseModel):
     gateways_found: List[str] = []
-    gateway_evidence: Dict[str, str] = {}   # provider -> "site code" or "payment icon or link"
     checkout_detected: bool = False
     has_terms: bool = False
     has_contact: bool = False
@@ -180,7 +179,6 @@ class SiteResult(BaseModel):
     review_reasons: List[str] = []
     has_working_checkout: bool = False
     detected_gateways: List[str] = []
-    gateway_evidence: Dict[str, str] = {}   # where each gateway was found (rules/gateway.py)
     industry_classification: IndustryClassification = IndustryClassification()
     product_industry_match: ProductIndustryMatch = ProductIndustryMatch()
     risk_flags: RiskFlags = RiskFlags()

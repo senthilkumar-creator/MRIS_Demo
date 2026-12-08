@@ -141,8 +141,8 @@
     return title + `<div class="page-selector">${site.pages.map((p,i) => `<button data-page="${i}" class="${state.selectedPage === i ? 'active' : ''}">${esc(p.page_type)}</button>`).join('')}</div><div class="detail-meta">${esc(page.title || page.url)} • ${page.script_count} scripts</div><div class="code-tabs">${['text','html','scripts'].map(t => `<button data-preview="${t}" class="${state.preview === t ? 'active' : ''}">${t === 'text' ? 'Visible text' : t === 'html' ? 'HTML source' : 'Scripts'}</button>`).join('')}</div>${content}`;
   }
   function gatewayText(site) {
-    const ev = site.gateway_evidence || {}; const names = site.detected_gateways || [];
-    return names.length ? names.map(g => `${g.replaceAll('_', ' ')}${ev[g] === 'payment icon or link' ? ' (icon/link)' : ev[g] ? ' (site code)' : ''}`).join(', ') : 'None found';
+    const names = site.detected_gateways || [];
+    return names.length ? names.map(g => g.replaceAll('_', ' ')).join(', ') : 'None found';
   }
   function assessDetail(site) {
     const flags = Object.entries(site.risk_flags || {}).filter(([,flag]) => flag).map(([name]) => name.replaceAll('_',' '));

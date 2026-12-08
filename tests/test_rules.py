@@ -101,10 +101,10 @@ def test_checkout_mention_in_article_is_ignored():
     assert run_rules(site).checkout_detected is False
 
 
-# ---------- gateway evidence seen on real stores (allbirds, dorothyperkins, bang-olufsen; December 2026) ----------
+# ---------- gateway signs seen on real stores (allbirds, dorothyperkins, bang-olufsen; December 2026) ----------
 def _gateways(html):
     url = "https://merchant.example"
-    return run_rules(SiteData(site_id=1, url=url, pages=[Page(page_type="home", url=url, html=html)])).gateway_evidence
+    return run_rules(SiteData(site_id=1, url=url, pages=[Page(page_type="home", url=url, html=html)])).gateways_found
 
 
 @pytest.mark.parametrize(
@@ -120,7 +120,7 @@ def _gateways(html):
     ],
 )
 def test_gateway_found_in_site_code(provider, html):
-    assert _gateways(html).get(provider) == "site code"
+    assert _gateways(html) == [provider]
 
 
 @pytest.mark.parametrize(
@@ -132,7 +132,7 @@ def test_gateway_found_in_site_code(provider, html):
     ],
 )
 def test_gateway_found_as_payment_icon_or_link(provider, html):
-    assert _gateways(html).get(provider) == "payment icon or link"
+    assert _gateways(html) == [provider]
 
 
 @pytest.mark.parametrize(
@@ -146,10 +146,5 @@ def test_gateway_found_as_payment_icon_or_link(provider, html):
     ],
 )
 def test_gateway_lookalikes_are_ignored(html):
-    assert _gateways(html) == {}
+    assert _gateways(html) == []
 
-
-def test_site_code_outranks_icon():
-    html = ('<img src="/icons/paypal.svg" alt="PayPal payment">'
-            '<script src="https://www.paypal.com/sdk/js?client-id=x"></script>')
-    assert _gateways(html) == {"paypal": "site code"}
