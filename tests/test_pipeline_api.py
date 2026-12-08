@@ -103,3 +103,10 @@ def test_assess_endpoint_end_to_end():
     csv = client.post("/assess?format=csv", json={"urls": [base + "/good"]})
     assert csv.headers["content-type"].startswith("text/csv") and "NO_HUMAN_REVIEW" in csv.text and "flag_missing_terms_of_service" in csv.text
     srv.shutdown()
+
+
+def test_dashboard_page_is_rechecked_and_links_versioned_assets():
+    """After an update, browsers must not keep showing the old dashboard page (seen on the Azure demo)."""
+    r = TestClient(app).get("/ui")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
+    assert "/assets/app.js?v=" in r.text and "/assets/style.css?v=" in r.text
