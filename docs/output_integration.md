@@ -51,7 +51,7 @@ The existing proposal fields have been preserved.
 | requires_human_review | Boolean | Indicates whether manual review is required |
 | review_reasons | Array | Reasons associated with the assessment |
 | has_working_checkout | Boolean | Checkout detection result |
-| detected_gateways | Array | Detected payment gateways |
+| detected_gateways | Array | Detected payment gateways and payment methods (provider ids from `config/gateway_signatures.yaml`, for example `paypal`, `klarna`, `apple_pay`) |
 | industry_classification | Object | Industry classification and confidence |
 | product_industry_match | Object | Product and industry alignment |
 | risk_flags | Object | Identified merchant risk indicators |
@@ -63,6 +63,7 @@ The implementation also includes the following additional fields:
 | Field | Data Type | Description |
 |---|---|---|
 | risk_confidence | Object | Confidence scores for LLM risk assessments |
+| gateway_evidence | Object | Where each detected gateway was found: `"site code"` (an SDK script, widget, checkout button or payment setting in the page) or `"payment icon or link"` (a payment-method icon or a payment help link). Keys are the same provider ids as in detected_gateways |
 | fetch_status | String | Website retrieval status |
 | error | String or null | Website retrieval error information |
 

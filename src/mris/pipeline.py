@@ -100,6 +100,7 @@ def results_to_dataframe(results: List[SiteResult]):
             "restricted_confidence": r.risk_confidence.restricted_goods,
             "has_working_checkout": r.has_working_checkout,
             "detected_gateways": ";".join(r.detected_gateways),
+            "gateway_evidence": "; ".join(f"{k}: {v}" for k, v in r.gateway_evidence.items()),
             **{f"flag_{k}": v for k, v in r.risk_flags.model_dump().items()},
             "domain_age_days": r.business_info.domain_age_days,
             "location": r.business_info.location,

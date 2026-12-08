@@ -98,6 +98,7 @@ def test_proposal_json_structure():
 
     additional_keys = {
         "risk_confidence",
+        "gateway_evidence",
         "fetch_status",
         "error",
     }

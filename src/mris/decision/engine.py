@@ -210,6 +210,7 @@ def decide(site: SiteData, rules: RuleResult, llm: LLMResult) -> SiteResult:
         review_reasons=reasons,
         has_working_checkout=rules.checkout_detected,
         detected_gateways=rules.gateways_found,
+        gateway_evidence=rules.gateway_evidence,
         industry_classification=industry,
         product_industry_match=match,
         risk_flags=flags,

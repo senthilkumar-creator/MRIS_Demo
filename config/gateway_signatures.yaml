@@ -1,13 +1,37 @@
-# Payment gateway signatures searched for in page HTML (lowercase substrings).
-# Owner: 
-# Extend this list as we test additional sites.
+# Payment gateway and payment-method signatures (rules/gateway.py). All patterns are lowercase.
+#
+# Per provider:
+#   code:  substrings searched in the site's own code: script / iframe / link / form addresses, <meta> tags,
+#          class and id names, data-* attribute names and inline <script> text. Keep them specific (SDK domains,
+#          widget names): a match here means the provider is wired into the page ("site code").
+#   name:  regular expression for the provider's name, searched only in payment icons (<img> src / alt / title)
+#          and links (<a href>) that also mention payment ("pay", "card", "wallet", "checkout", "method").
+#          A match here means the site shows the provider as a way to pay ("payment icon or link").
+#          The name must not be part of a longer word ("striped" is not Stripe). Leave it out when the name is an
+#          ordinary word (Square).
+# A cdn.shopify.com script alone is not a gateway: it shows the shop platform, not Shopify Payments / Shop Pay.
 gateways:
-  helcim: ["helcim.com", "helcim-pay", "helcim.app"]
-  stripe: ["js.stripe.com", "stripe.com/v3", "data-stripe", "stripe-checkout"]
-  shopify: ["shopify-payments", "shop_pay"]
-  adyen: ["adyen.com", "checkoutshopper", "adyen-checkout"]
-  woocommerce: ["woocommerce", "wc-ajax", "wp-content/plugins/woocommerce"]
-  paypal: ["paypal.com/sdk", "paypalobjects.com", "paypal-button"]
+  helcim:      {code: ["helcim.com", "helcim-pay", "helcim.app", "helcimpay"], name: "helcim"}
+  stripe:      {code: ["js.stripe.com", "stripe.com/v3", "checkout.stripe.com", "stripe.network", "data-stripe",
+                       "stripe-checkout"], name: "stripe"}
+  shopify:     {code: ["shopify-payments", "shop_pay", "shop-pay", "shopify-digital-wallet", "portable-wallets",
+                       "shopify-payment-button", "shopify-accelerated-checkout"], name: "shop[ _-]?pay"}
+  adyen:       {code: ["adyen.com", "adyen-checkout", "adyen-web", "checkoutshopper"], name: "adyen"}
+  woocommerce: {code: ["wp-content/plugins/woocommerce", "woocommerce", "wc-ajax"]}
+  paypal:      {code: ["paypal.com/sdk", "paypalobjects.com", "paypal-button", "in-context-paypal", "paypal-messages",
+                       "paypal.com/checkout"], name: "pay[ _-]?pal"}
+  braintree:   {code: ["braintreegateway.com", "braintree-api.com", "braintree-web"], name: "braintree"}
+  square:      {code: ["squareup.com", "squarecdn.com", "square-payment"]}
+  klarna:      {code: ["klarna.com", "klarnaservices.com", "klarnacdn", "klarna-payments", "klarna-placement",
+                       "klarna-message", "klarnamessage"], name: "klarna"}
+  afterpay:    {code: ["afterpay.com", "afterpay-placement", "afterpay-widget", "clearpay.co.uk", "static.afterpay"],
+                name: "afterpay|clearpay"}
+  affirm:      {code: ["affirm.com/js", "cdn1.affirm.com", "affirm-as-low-as", "affirm-site-messaging"], name: "affirm"}
+  apple_pay:   {code: ["apple-pay-button", "apple-pay-shop-capabilities", "applepaysession", "applepaymerchant",
+                       "applepay-button"], name: "apple[ _-]?pay"}
+  google_pay:  {code: ["pay.google.com", "google-pay-button", "googlepay-button", "gpay-button"],
+                name: "google[ _-]?pay|gpay"}
+  amazon_pay:  {code: ["payments.amazon", "amazonpay", "amazon-pay"], name: "amazon[ _-]?pay"}
 checkout_signals:
   cart_words:     ["add to cart", "add to bag", "shopping cart", "view cart", "your cart"]
   checkout_words: ["checkout", "proceed to payment", "place order", "pay now", "buy now"]
