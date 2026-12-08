@@ -1,7 +1,6 @@
 # RiskLens AI: Triaging Merchant Websites with Rules and One LLM Call
 
-**Merchant Risk Intelligence System (MRIS)**. A capstone project for Helcim, SAIT School for Advanced Digital
-Technology, 2026.
+**Merchant Risk Intelligence System (MRIS)**. A capstone project for Helcim.
 
 **Team RiskLens AI:** Hareesh Babu Mathi, Jasleen Kaur, Kanishkkasri Ganesh, Senthil Kumar Thimma Viswanathan,
 Tanziyabanu Sarfaraj Pathan
@@ -20,7 +19,7 @@ Tanziyabanu Sarfaraj Pathan
 - [5. Evaluation](#5-evaluation): routing, risk flags, industry, speed
 - [6. Discussion](#6-discussion): interpretation and limitations
 - [7. Deployment and implementation](#7-deployment-and-implementation)
-- [8. Conclusion](#8-conclusion): summary, future work, final thoughts
+- [8. Conclusion](#8-conclusion): summary, requirements and results, future work, final thoughts
 - [References](#references)
 
 ---
@@ -38,12 +37,13 @@ to **HUMAN_REVIEW** or to **NO_HUMAN_REVIEW**, with the reasons.
 
 On 101 merchant websites labelled by hand, the final version:
 
-- approved only **1 of 56** risky sites (false-negative rate **1.8%**, down from 3.6% in our first evaluation);
-- approved **24%** of the low-risk sites automatically (up from 17.5%), so reviewers can skip about one in four;
+- sent only **1 of 56** risky sites to NO_HUMAN_REVIEW (false-negative rate **1.8%**, down from 3.6% in our first
+  evaluation);
+- cleared **24%** of the low-risk sites without review (up from 17.5%), so reviewers can skip about one in four;
 - crawls, cleans and checks 101 live sites in **about 23 seconds** (down from 2-5 minutes).
 
-The LLM step for 100 sites does not fit into 60 seconds on a free API tier, and industry codes are right only about
-40% of the time. Both are explained below.
+A timed end-to-end run of all 101 sites took 15.5 minutes on a free API tier, far from 60 seconds, and industry
+codes are right only about 40% of the time. Both are explained below.
 
 This report follows the CRISP-DM phases (Chapman et al., 2000): business understanding, data understanding, data
 preparation, modelling, evaluation and deployment.
@@ -76,7 +76,9 @@ across MCC categories.
 4. Never let speed or automation come at the cost of missing risky merchants: **the false-negative rate is the
    priority metric**. Missing a risky merchant costs far more than an extra review.
 
-MRIS is a triage tool. It does not approve merchants; it decides which ones a person must look at.
+MRIS is a triage tool. It does not approve merchants; it decides which ones a person must look at. NO_HUMAN_REVIEW
+means only that the website check found nothing a person needs to look at; the rest of onboarding still decides
+whether the merchant is accepted. In this report, "cleared without review" means routed to NO_HUMAN_REVIEW.
 
 ### Background and related work
 
@@ -236,8 +238,8 @@ The full plan is in `docs/llm_validation_plan.md`. It has four layers:
    metrics below.
 4. **Before/after comparison** on the same sites, accepted only if no measure drops below its reference level.
 
-The metrics are the **false-negative rate** (risky sites approved; priority), the **automation rate** (low-risk sites
-approved), routing agreement, precision and recall per risk flag, exact MCC and NAICS accuracy, accuracy among
+The metrics are the **false-negative rate** (risky sites sent to NO_HUMAN_REVIEW; priority), the **automation rate** (low-risk sites
+sent to NO_HUMAN_REVIEW), routing agreement, precision and recall per risk flag, exact MCC and NAICS accuracy, accuracy among
 answers with confidence of at least 0.9, and the Brier score (Brier, 1950) for confidence.
 
 **Training and validation split.** There is no training step. All 101 sites were used for tuning and for the reported
@@ -260,6 +262,14 @@ version. Between evaluations we changed one thing at a time and re-measured.
 ![Three evaluations](figures/fig2_evaluations.png)
 *Figure 2. Routing results of the three evaluations (fetched sites only).*
 
+**Why automation and agreement dipped slightly in evaluation 3.** From evaluation 2 to evaluation 3 the automation
+rate fell from 25.7% to 24.3% and routing agreement from 70% to 69%. This is not a change in how MRIS routes: on the
+91 sites fetched in both evaluations, the false-negative rate, automation rate and agreement are identical. The
+difference comes from two sites that were fetched for the first time (lazada.com.ph and overstock.com, whose
+robots.txt could not be read before). Both are labelled NO_HUMAN_REVIEW, and MRIS sends both to review, so the
+number of low-risk sites grew from 35 to 37 while the number cleared stayed at 9. Both measures remain well above
+the baseline (17.5% and 63%).
+
 ### Routing
 
 ![Routing matrix](figures/fig4_routing.png)
@@ -267,8 +277,8 @@ version. Between evaluations we changed one thing at a time and re-measured.
 
 - **Missed risky sites:** 1 of 56 (1.8%). The one miss, internationaljock.com, has slow delivery times that are not
   on any page the crawler reached.
-- **Automation:** 9 of 37 low-risk sites approved (24%). Compared with today's process, where every site is reviewed
-  (0% automation), reviewers can skip about a quarter of low-risk merchants.
+- **Automation:** 9 of 37 low-risk sites sent to NO_HUMAN_REVIEW (24%). Compared with today's process, where every
+  site is reviewed (0% automation), reviewers can skip about a quarter of low-risk merchants.
 - **Extra reviews:** 28 low-risk sites still go to review. In the first evaluation the main causes were false refund
   and delivery flags and missing policy pages; after the fixes, the main causes are low LLM confidence (25 sites)
   and inconclusive answers (18).
@@ -312,10 +322,26 @@ risky site in five. We kept 0.70: the extra reviews come from the detection, not
   stalled network connections and caused timeouts. Moving parsing to worker processes and using a faster parser cut
   parsing CPU time by about three quarters. 101 sites now take **about 23 seconds** with 30 sites at once:
   **the 60-second target is met for this part.**
-- **LLM step:** each call takes 0.6-0.8 s, but 100 sites need about 200,000 tokens. Groq's free tier allows 8,000
-  tokens per minute and 200,000 per day, so 100 sites take at least 25 minutes and use the whole daily allowance.
-  With a tier of about 200,000 tokens per minute the estimate is about 40 seconds for 100 sites, but we have not
-  measured it.
+- **LLM step:** each call takes 0.6-0.8 s, but Groq's free tier allows only 8,000 tokens per minute and 200,000 per
+  day, so the token budget, not the model, sets the pace. With a tier of about 200,000 tokens per minute the estimate
+  is about 40 seconds for 100 sites, but we have not measured it.
+- **End-to-end benchmark:** on 6 December 2026 we timed one full run of the 101 labelled sites (crawl, rules, one LLM
+  call per site and routing) with the settings in `config/config.yaml`, the answer cache off, on the Groq free tier.
+
+  | Measure | Result |
+  |---|---|
+  | Total time, 101 sites | **927 s (15.5 minutes)**, about 9.2 s per site |
+  | Sites fetched and assessed | 100 of 101 (console5.com blocked) |
+  | Rate-limit or provider failures | 0; 4 answers failed the format checks and went to review |
+  | Missed risky sites | 1 of 55 (1.8%), again internationaljock.com |
+  | Low-risk sites cleared without review | 12 of 45 (26.7%) |
+  | Routing agreement | 66% |
+
+  The full pipeline is about 15 times slower than the 60-second target on the free tier. Almost all of the time is
+  waiting for the token budget: crawling, cleaning and rules alone take about 23 seconds. The accuracy figures are
+  close to the third evaluation. Eight sites that could not be fetched then were fetched this time, all labelled
+  NO_HUMAN_REVIEW; MRIS cleared four and sent four to review. The rest of the difference in agreement (66% against
+  69%) is run-to-run variation in live pages and LLM answers, which is why repeated runs are listed as future work.
 - **10,000 sites** need about 20 million tokens, roughly 100 days on the free tier. This run was not possible within
   the project.
 
@@ -323,7 +349,7 @@ risky site in five. We kept 0.70: the extra reviews come from the detection, not
 
 ## 6. Discussion
 
-**MRIS is safe but cautious.** It almost never approves a risky merchant, which is what the sponsor asked for, but
+**MRIS is safe but cautious.** It almost never clears a risky merchant without review, which is what the sponsor asked for, but
 it still sends three quarters of the low-risk merchants to a person. Every one of those comes with written reasons,
 so the review itself is faster, but the workload saving is smaller than we hoped.
 
@@ -347,7 +373,7 @@ error is label noise.
   cases (restricted goods, product mismatches) have very few examples.
 - **No measurement of run-to-run stability.** The LLM can answer differently on repeated runs; three repeated runs
   were planned but needed more token budget than the free tier allows.
-- **No 10,000-site run**, and the LLM speed target was not measured on a paid tier.
+- **No 10,000-site run**, and only one timed end-to-end run, on the free tier; a paid tier was not measured.
 - **JavaScript-heavy and bot-protected sites** are only partly covered; browser rendering exists but is off by
   default.
 - **Confidence is not calibrated.** The scores rank answers by trust, but are not probabilities, because a calibration
@@ -360,6 +386,10 @@ error is label noise.
 
 - **Interfaces:** a FastAPI service with `/assess` (risk triage) and `/scrape` (crawler only), a browser dashboard,
   and a command-line tool. Input is a list of URLs or a CSV; output is JSON or CSV with one row per site.
+
+  ![Dashboard](figures/fig6_dashboard.png)
+  *Figure 6. The dashboard after a live run on three merchant sites (19 s): two are cleared without review, and
+  bang-olufsen.com goes to HUMAN_REVIEW with its flag and three written reasons, including the quoted evidence.*
 - **Tools:** Python, FastAPI, httpx, BeautifulSoup with lxml, pandas, pydantic and YAML configuration, Groq's
   OpenAI-compatible API, pytest, and GitHub for version control and pull-request reviews.
 - **Code structure** (`src/mris/`): `scraper/` (crawler and parser), `processing/` (cleaning), `rules/` (checkout,
@@ -377,9 +407,23 @@ error is label noise.
 ### Summary
 
 MRIS turns a merchant website into a structured risk assessment in seconds of crawl time and one LLM call. On 101
-hand-labelled sites it misses 1 of 56 risky merchants and approves about a quarter of the low-risk ones, with a
-written reason for every review. Its design (rules first, facts and quotes from the model, decisions in code) makes
-every automated answer checkable.
+hand-labelled sites it misses 1 of 56 risky merchants and clears about a quarter of the low-risk ones without
+review, with a written reason for every review. Its design (rules first, facts and quotes from the model, decisions
+in code) makes every automated answer checkable.
+
+### Requirements and results
+
+| Sponsor requirement | Result | Status |
+|---|---|---|
+| Accept a list of URLs; return JSON or CSV | API, command line and dashboard; JSON and CSV output | Met |
+| Route each merchant with reasons | HUMAN_REVIEW / NO_HUMAN_REVIEW from a documented decision tree, with written reasons and confidence | Met |
+| Few risky merchants missed (priority) | 1 of 56 (false-negative rate 1.8%) | Met |
+| Reduce manual reviews | 24% of low-risk sites cleared without review | Partly met |
+| Five risk flags | Terms recall 0.95, refund 0.80, contact 0.67, delivery 0.46, restricted goods 0.13 | Partly met |
+| MCC and NAICS codes | 40% and 44% exact | Partly met |
+| Checkout, gateways, domain age, address | Detected by rules; not measured against labels | Built, not measured |
+| 100 websites in 60 seconds | Crawl, cleaning and rules: 23 s. Full pipeline with the LLM, measured: 927 s on the free tier | Not met (crawl part met) |
+| Validation over 10,000 websites | Not run; needs about 20 million LLM tokens | Not met |
 
 ### Future work
 

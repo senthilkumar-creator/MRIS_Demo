@@ -91,7 +91,7 @@ def evaluations():
     ax.tick_params(axis="x", length=0)
     ax.legend(frameon=False, loc="upper left", fontsize=9.5)
     _title(ax, "Three evaluations on the same 101 labelled sites",
-           "Missed risky sites halved while more low-risk sites were approved automatically")
+           "Missed risky sites halved while more low-risk sites were cleared without review")
     fig.savefig(OUT / "fig2_evaluations.png")
     plt.close(fig)
 
@@ -132,7 +132,7 @@ def routing():
     n = sum(c["sites"] for c in cats)
     cells = [[label_review - missed, extra], [missed, n - label_review - extra]]
     texts = [["Risky, reviewed\n(correct)", "Low-risk, reviewed\n(extra work)"],
-             ["Risky, approved\n(missed)", "Low-risk, approved\n(automated)"]]
+             ["Risky, not reviewed\n(missed)", "Low-risk, not reviewed\n(automated)"]]
     fills = [["#cce3fd", "#fde7dc"], ["#f9c9c9", "#cce3fd"]]
     fig, ax = plt.subplots(figsize=(7.5, 5.2))
     ax.set_xlim(0, 2)
@@ -146,10 +146,10 @@ def routing():
             ax.text(j + 0.5, 1.3 - i, texts[i][j], ha="center", va="center", fontsize=9.5, color=TEXT2)
     ax.text(0.5, 2.03, "Reviewers: HUMAN_REVIEW", ha="center", fontsize=10, color=TEXT2)
     ax.text(1.5, 2.03, "Reviewers: NO_HUMAN_REVIEW", ha="center", fontsize=10, color=TEXT2)
-    ax.text(-0.04, 1.5, "MRIS:\nreview", ha="right", va="center", fontsize=10, color=TEXT2)
-    ax.text(-0.04, 0.5, "MRIS:\napprove", ha="right", va="center", fontsize=10, color=TEXT2)
+    ax.text(-0.04, 1.5, "MRIS:\nHUMAN_\nREVIEW", ha="right", va="center", fontsize=10, color=TEXT2)
+    ax.text(-0.04, 0.5, "MRIS:\nNO_HUMAN_\nREVIEW", ha="right", va="center", fontsize=10, color=TEXT2)
     ax.text(-0.3, 2.32, f"Routing on {n} fetched sites (third evaluation)", fontsize=14, fontweight="bold")
-    ax.text(-0.3, 2.18, f"{missed} of {label_review} risky sites approved; {n - label_review - extra} of "
+    ax.text(-0.3, 2.18, f"{missed} of {label_review} risky sites not sent to review; {n - label_review - extra} of "
             f"{n - label_review} low-risk sites automated", fontsize=10.5, color=TEXT2)
     fig.savefig(OUT / "fig4_routing.png")
     plt.close(fig)
