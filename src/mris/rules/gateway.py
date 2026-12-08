@@ -1,47 +1,71 @@
 """Payment gateway and checkout detection. Owner: Member 3.
 
-First working version: substring search of the page HTML against config/gateway_signatures.yaml.
-TODO (Member 3): test on 20+ real sites, add iframe/form-action checks, reduce false positives.
+Gateways: config/gateway_signatures.yaml lists, per provider, code patterns (SDK domains, widget names) and a name
+pattern. Code patterns are searched in the site's own code (script / iframe / link / form addresses, meta tags, class
+and id names, data-* attribute names, inline scripts); the name is searched only in payment icons and payment links.
+A provider's script usually loads only on the real checkout page, after something is in the cart, which the crawler
+does not reach; the icons, links and settings on the other pages are what remains visible.
 """
+import re
+from functools import lru_cache
 from typing import List, Tuple
 from ..config import get_signatures
 from ..schema import SiteData
 
 from bs4 import BeautifulSoup
 
-# def detect_gateways(site: SiteData) -> List[str]:
-#     sigs = get_signatures()["gateways"]
-#     html = " ".join(p.html.lower() for p in site.pages)
-#     return sorted(name for name, needles in sigs.items() if any(n in html for n in needles))
+_PAYMENT_CONTEXT = re.compile(r"pay|card|wallet|checkout|tender|method")
+# Settings in inline scripts such as "paymentProvider":"stripe,atome" (bang-olufsen.com).
+_PROVIDER_SETTING = re.compile(r"payment_?providers?\W{1,8}([a-z0-9_, -]{2,80})")
+
+
+@lru_cache(maxsize=1)
+def _patterns() -> List[Tuple[str, List[str], "re.Pattern | None"]]:
+    out = []
+    for provider, spec in get_signatures()["gateways"].items():
+        name = spec.get("name")
+        out.append((provider, [c.lower() for c in spec.get("code", [])],
+                    re.compile(rf"(?<![a-z])(?:{name})(?![a-z])") if name else None))
+    return out
+
+
+def _collect(site: SiteData) -> Tuple[List[str], List[str]]:
+    """(code evidence, payment icon / link evidence), all lowercase."""
+    code, icons = [], []
+    for page in site.pages:
+        soup = BeautifulSoup(page.html or "", "lxml")      # lxml: several times faster than html.parser
+        for el in soup.find_all(True):
+            attrs = el.attrs
+            if el.name in ("script", "iframe") and attrs.get("src"):
+                code.append(str(attrs["src"]).lower())
+            elif el.name == "form" and attrs.get("action"):
+                code.append(str(attrs["action"]).lower())
+            elif el.name == "link" and attrs.get("href"):
+                code.append(str(attrs["href"]).lower())
+            # Skip http-equiv tags: a Content-Security-Policy lists the hosts a page may load, not the ones it uses.
+            elif el.name == "meta" and not attrs.get("http-equiv"):
+                code.extend(str(attrs[k]).lower() for k in ("name", "id", "property", "content") if attrs.get(k))
+            elif el.name == "img":
+                icons.append(" ".join(str(attrs.get(k, "")) for k in ("src", "alt", "title")).lower())
+            elif el.name == "a" and attrs.get("href"):
+                icons.append(str(attrs["href"]).lower())
+            if el.name == "script" and el.string:
+                code.append(el.string.lower())
+            code.extend(c.lower() for c in attrs.get("class", []))
+            if attrs.get("id"):
+                code.append(str(attrs["id"]).lower())
+            code.extend(k.lower() for k in attrs if k.startswith("data-"))
+    return code, [i for i in icons if _PAYMENT_CONTEXT.search(i)]
+
 
 def detect_gateways(site: SiteData) -> List[str]:
-    """Find configured payment signatures in HTML integration elements."""
-    signatures = get_signatures()["gateways"]
-    evidence = []
-
-    for page in site.pages:
-        soup = BeautifulSoup(page.html, "lxml")      # lxml: several times faster than html.parser
-
-        # Scripts, embedded frames, and forms can point to an integration.
-        for element in soup.find_all(["script", "iframe", "form"]):
-            attribute = "action" if element.name == "form" else "src"
-            if element.has_attr(attribute):
-                evidence.append(element[attribute].lower())
-
-        # Embedded widgets can also use provider-specific HTML markers.
-        for element in soup.find_all(True):
-            if not (element.has_attr("data-stripe") or element.has_attr("class") or element.has_attr("id")):
-                continue
-            if element.has_attr("data-stripe"):
-                evidence.append("data-stripe")
-            evidence.extend(marker.lower() for marker in element.get("class", []))
-            if element.has_attr("id"):
-                evidence.append(element["id"].lower())
-
+    """Provider ids found in the site's code or in its payment icons and payment links."""
+    code, icons = _collect(site)
+    settings = " ".join(m.group(1) for c in code if "payment" in c for m in _PROVIDER_SETTING.finditer(c))
     return sorted(
-        provider
-        for provider, patterns in signatures.items()
-        if any(pattern in value for pattern in patterns for value in evidence)
+        provider for provider, needles, name in _patterns()
+        if any(n in c for n in needles for c in code)
+        or (name and (name.search(settings) or any(name.search(i) for i in icons)))
     )
 
 

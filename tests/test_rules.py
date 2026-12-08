@@ -99,3 +99,52 @@ def test_checkout_mention_in_article_is_ignored():
     )
 
     assert run_rules(site).checkout_detected is False
+
+
+# ---------- gateway signs seen on real stores (allbirds, dorothyperkins, bang-olufsen; December 2026) ----------
+def _gateways(html):
+    url = "https://merchant.example"
+    return run_rules(SiteData(site_id=1, url=url, pages=[Page(page_type="home", url=url, html=html)])).gateways_found
+
+
+@pytest.mark.parametrize(
+    ("provider", "html"),
+    [
+        ("shopify", '<meta name="shopify-digital-wallet" content="/1/digital_wallets/dialog">'),
+        ("shopify", '<link rel="modulepreload" href="/cdn/shopifycloud/portable-wallets/latest/accelerated-checkout.js">'),
+        ("paypal", '<meta id="in-context-paypal-metadata" data-shop-id="1">'),
+        ("apple_pay", '<script id="apple-pay-shop-capabilities" type="application/json">{}</script>'),
+        ("klarna", '<script src="https://js.klarna.com/web-sdk/v1/klarna.js"></script>'),
+        ("stripe", '<script>window.cfg = {"country":"SG","paymentProvider":"stripe,atome"};</script>'),
+        ("helcim", '<div data-helcimpay-token="x"></div>'),
+    ],
+)
+def test_gateway_found_in_site_code(provider, html):
+    assert _gateways(html) == [provider]
+
+
+@pytest.mark.parametrize(
+    ("provider", "html"),
+    [
+        ("paypal", '<img src="https://cdn.example/dbz_prod_paypal-pay-method-icon-2024" alt="paypal payment method icon">'),
+        ("klarna", '<a href="/pages/informational/payments/klarna">Klarna</a>'),
+        ("apple_pay", '<img src="/icons/payments/apple-pay.svg" alt="Apple Pay">'),
+    ],
+)
+def test_gateway_found_as_payment_icon_or_link(provider, html):
+    assert _gateways(html) == [provider]
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        '<img src="/bedding.jpg" alt="Holiday bedding set with a stripe pattern">',   # no payment context
+        '<img src="/striped-payment-card-holder.jpg" alt="striped card holder">',     # "striped" is not Stripe
+        '<a href="/blog/how-to-affirm-your-goals">Read more</a>',                      # no payment context
+        '<p>We accept PayPal and Klarna.</p>',                                         # visible text is not used
+        '<meta http-equiv="Content-Security-Policy" content="script-src https://js.stripe.com https://checkoutshopper-live.adyen.com">',
+    ],
+)
+def test_gateway_lookalikes_are_ignored(html):
+    assert _gateways(html) == []
+

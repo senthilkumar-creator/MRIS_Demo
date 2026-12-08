@@ -26,7 +26,9 @@ def home():
 
 @app.get("/ui", include_in_schema=False)
 def dashboard():
-    return FileResponse(DASHBOARD / "index.html", media_type="text/html")
+    # no-cache: browsers check for a newer page on every visit, so after an update they load the new versioned
+    # app.js / style.css links instead of an old cached page.
+    return FileResponse(DASHBOARD / "index.html", media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/health")
