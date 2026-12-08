@@ -63,6 +63,7 @@ python -m mris.cli scrape --url https://example.com -o output/example.json
 
 | Document | Contents |
 |---|---|
+| [`docs/final_report.md`](docs/final_report.md) | **Final project report** (CRISP-DM): problem, data, method, triage framework, validation plan, results, limitations |
 | [`docs/TASKS_1_TO_3_IMPLEMENTATION.md`](docs/TASKS_1_TO_3_IMPLEMENTATION.md) | Crawler, extraction and concurrency: architecture, file responsibilities, endpoints, CLI, security, setup |
 | [`docs/llm_detection_layer.md`](docs/llm_detection_layer.md) | The LLM step: prompt, facts and judgements, token pacing and rate limits |
 | [`docs/triage_decision_engine.md`](docs/triage_decision_engine.md) | Routing rules, risk flags, confidence threshold, review reasons, tests |
