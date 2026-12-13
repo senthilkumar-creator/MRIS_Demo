@@ -43,17 +43,22 @@ def _error_from_response(r: httpx.Response) -> LLMError:
     except ValueError:
         retry_after = None
     # Groq: "json_validate_failed ... max completion tokens reached"; OpenAI-style servers: "length".
-    cut_off = "max completion tokens" in text or "max_tokens" in text and "reached" in text
+    # Groq through OpenRouter: "Failed to generate JSON" / "Failed to validate JSON" (HTTP 400, no reason given).
+    # In the saved-page test these were answers cut off at 600 tokens: all succeeded with 1,200 (548-756 used).
+    cut_off = ("max completion tokens" in text or "max_tokens" in text and "reached" in text
+               or r.status_code == 400 and bool(_JSON_FAILED.search(text)))
     daily = r.status_code == 429 and bool(_DAILY.search(text))
     if daily:
         return LLMError(daily_limit_message(retry_after), 429, retry_after, daily_limit=True)
     reason = ("rate limit" if r.status_code == 429 else "answer cut off by output limit" if cut_off
-              else "authentication failed" if r.status_code in (401, 403) else "server error")
+              else "authentication failed" if r.status_code in (401, 403)
+              else "not enough credit" if r.status_code == 402 else "server error")
     return LLMError(f"HTTP {r.status_code} ({reason})", r.status_code, retry_after, cut_off)
 
 
 # Groq: "Rate limit reached ... on tokens per day (TPD): Limit 200000, Used 199355, Requested 2053."
 _DAILY = re.compile(r"per day|\((?:TPD|RPD)\)", re.I)
+_JSON_FAILED = re.compile(r"failed to (?:generate|validate) json", re.I)
 
 
 def daily_limit_message(seconds: float | None) -> str:
@@ -190,11 +195,12 @@ async def chat_json(client: httpx.AsyncClient, messages: list, max_tokens: int |
     if mode == "mock":
         return _mock_answer(messages[-1]["content"])
     if mode == "openai":
-        headers = {"Authorization": "Bearer " + os.environ.get("MRIS_LLM_API_KEY", "")}
+        headers = {"Authorization": "Bearer " + os.environ.get(cfg.get("api_key_env", "MRIS_LLM_API_KEY"), "")}
         body = {"model": cfg["model"], "messages": messages, "temperature": cfg["temperature"],
                 "max_tokens": max_tokens, "response_format": {"type": "json_object"}}
         if cfg.get("reasoning_effort"):          # "thinking" models: keep reasoning small so the answer is not cut off
             body["reasoning_effort"] = cfg["reasoning_effort"]
+        body.update(cfg.get("extra_body") or {})  # provider-specific fields (e.g. OpenRouter host choice)
         pacer = pacer_for(client)
         left = pacer.blocked_for()
         if left > 0:                             # daily quota used up earlier in this batch: do not call again

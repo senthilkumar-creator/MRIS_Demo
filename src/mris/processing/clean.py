@@ -3,7 +3,7 @@ import re
 from collections import Counter
 
 from ..schema import SiteData
-from ..scraper.parser import visible_text
+from ..scraper.parser import page_description, visible_text
 
 _RUN = 8          # this many identical words in a row on two pages = repeated menu / footer text
 _PASSAGE = 350    # target characters per passage; passages are whole sentences where possible
@@ -28,10 +28,20 @@ _PAGE_TOPICS = {
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 
 
+_SHORT_HOME = 200  # home page text shorter than this gets the page's title and description in front
+
+
 def clean_site(site: SiteData) -> SiteData:
-    """Fill in cleaned visible text for each page."""
+    """Fill in cleaned visible text for each page.
+
+    A home page with almost no body text (a site built with JavaScript) starts with its title and meta description,
+    so the LLM still learns what the site sells."""
     for page in site.pages:
         page.text = visible_text(page.html) if page.html else ""
+        if page.page_type == "home" and page.html and len(page.text) < _SHORT_HOME:
+            description = page_description(page.html)
+            if description and description.lower() not in page.text.lower():
+                page.text = f"{description} {page.text}".strip()
     return site
 
 

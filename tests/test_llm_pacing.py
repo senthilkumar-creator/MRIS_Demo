@@ -179,3 +179,14 @@ def test_daily_limit_block_expires():
     import time
     time.sleep(0.02)
     assert pacer.blocked_for() == 0
+
+
+def test_openrouter_json_failure_counts_as_cut_off():
+    # Groq through OpenRouter reports an answer cut off by max_tokens only as "Failed to generate JSON"
+    for msg in ("Failed to generate JSON", "Failed to validate JSON"):
+        r = httpx.Response(400, json={"error": {"message": f"Upstream error from Groq: {msg}. Please adjust your "
+                                                           "prompt.", "code": 400}})
+        err = llm_client._error_from_response(r)
+        assert err.output_cut_off and "cut off" in str(err)
+    other = llm_client._error_from_response(httpx.Response(400, json={"error": {"message": "model not found"}}))
+    assert not other.output_cut_off
