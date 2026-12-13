@@ -6,7 +6,10 @@ MRIS was run on 101 real merchant websites that the team labelled by hand. Its r
 industry codes were compared with the labels. Sections 1-12 describe the first run. Section 13 describes a second
 run after four detection fixes: false-negative rate 3.6% to 1.8%, automation rate 17.5% to 25.7%. Section 14
 re-runs the 26 sites whose crawled pages changed after policy-page discovery: routing unchanged on the same
-sites, delivery precision 0.58 to 0.69, refund precision 0.62 to 0.67.
+sites, delivery precision 0.58 to 0.69, refund precision 0.62 to 0.67. Section 17 adds a paid-tier run (101 sites in 37.9 s)
+and five repeated runs on identical saved pages: 91-93% of sites routed the same way every time, and failed LLM
+answers were removed by two fixes. Section 18 reports the run over 10,000 unlabelled shop sites: 97.5%
+assessed in 5.8 hours, 84.8% sent to review.
 
 | Measure | Result | Comment |
 |---|---|---|
@@ -510,3 +513,199 @@ Where the errors come from:
 - **Small groups.** 16 of the 23 industries have 3 sites or fewer, so per-industry rates are not reliable; they show
   where to look, not how good MRIS is for that industry. The planned 10,000-site run is needed for real
   per-industry figures.
+
+## 17. Paid Tier and Repeated Runs (11 December 2026)
+
+### 17.1 What changed
+
+- **Provider account.** The same model (`openai/gpt-oss-20b`) was called through OpenRouter, a pay-as-you-go
+  service, instead of Groq's free tier. Every request was sent to Groq (`config/llm_openrouter.yaml`:
+  `provider.order` Groq first, no fallbacks), so only the account and its limits changed. Token pacing is off,
+  because the paid tier has no per-minute token limit. Chosen with `MRIS_LLM_PROFILE=openrouter`.
+- **Saved-page test** (`scripts/saved_page_test.py`). `crawl` fetches the sites once and saves the cleaned pages and
+  rule results (no raw HTML) in `output/saved_pages/sites.jsonl`; running it again retries only the sites that
+  failed. `run --runs 5 --name <test>` repeats only the LLM call and the routing on those saved pages, with the
+  answer cache off, and reports every run, the mean and range, and the sites whose decision changed.
+
+### 17.2 End-to-end run on the paid tier
+
+One full run of the 101 sites (crawl, rules, LLM, routing), answer cache off, started 01:29 on 11 December.
+
+| Measure | Result |
+|---|---|
+| Total time | 37.9 s; 100 sites finished within 30 s |
+| Sites fetched | 86 (12 robots.txt unavailable, 3 blocked) |
+| LLM calls | 83 (3 fetched sites had no readable text); 82 usable, 1 HTTP 400; median 0.69 s; 0 rate-limit refusals |
+| Tokens | 164,667 |
+| Missed risky sites (fetched) | 3 of 53 (5.7%) |
+| Low-risk sites cleared (fetched) | 6 of 33 (18%) |
+| Routing agreement (fetched) | 65.1% |
+| MCC accuracy (fetched) | 43.0% |
+
+On the 85 sites fetched both on 6 and 11 December, misses went from 1 to 3 (bushiroad-store.com and
+marksandspencer.com became misses) and agreement from 68.2% to 64.7%. A single run cannot say whether the cause was
+the LLM or changes on the sites, which is why the saved-page test was built.
+
+### 17.3 Five runs on identical pages
+
+The 101 sites were crawled once (retrying failed sites after 10 minutes); 98 could be saved: 54 labelled
+HUMAN_REVIEW and 44 NO_HUMAN_REVIEW. wayfair.ca blocked the crawler, and wickes.co.uk and kmart.co.nz never served
+robots.txt.
+
+| Run (test `base`) | Missed (of 54) | Cleared (of 44) | Agreement | MCC | NAICS | Unusable answers | LLM time |
+|---|---|---|---|---|---|---|---|
+| 1 | 1 | 11 | 65.3% | 41.8% | 45.9% | 6 | 5.1 s |
+| 2 | 1 | 13 | 67.3% | 42.9% | 45.9% | 7 | 4.3 s |
+| 3 | 2 | 12 | 65.3% | 42.9% | 44.9% | 4 | 5.3 s |
+| 4 | 2 | 11 | 64.3% | 43.9% | 46.9% | 4 | 4.0 s |
+| 5 | 2 | 13 | 66.3% | 43.9% | 46.9% | 5 | 4.0 s |
+| **Mean** | **1.6** | **12** | **65.7%** | **43.1%** | **46.1%** | **5.2** | **4.5 s** |
+
+- **Stability:** 92.9% of sites had the same routing in all five runs, and 74.5% the same MCC.
+- **Sites whose routing changed:** prettylittlething.com, sallybeauty.com, lookfantastic.com, dorothyperkins.com,
+  us.shop.realmadrid.com, marksandspencer.com, us.boohoo.com. All are large fashion or beauty retailers whose
+  answers sit near a threshold (for example a refund policy judged ambiguous in some runs and not in others).
+- **Misses:** internationaljock.com in 5 of 5 runs (slow delivery not on the crawled pages) and
+  marksandspencer.com in 3 of 5 (labelled for wine, which is not in the text the model receives).
+- **Unusable answers** had two causes: 3 sites with no readable text in every run (goapotik.com, letgo.com,
+  torpedo7.co.nz), and 1-4 sites per run whose call failed with HTTP 400 (shopdisney.co.uk, lifestraw.com,
+  us.shop.realmadrid.com, gumtree.com). The errors had a known cause, so we could fix them.
+
+### 17.4 Fixes and their effect
+
+**Retry fix (test `fixes`).** The HTTP 400 message from the provider was "Failed to generate JSON" or "Failed to
+validate JSON", with no reason given. Calling the four sites again showed that their answers needed 548-756 tokens,
+more than the 600-token output limit; with 1,200 tokens all four answered with valid JSON. MRIS already doubles the
+limit and retries when an answer is cut off, but recognised only Groq's own wording ("max completion tokens").
+`src/mris/llm/client.py` now treats these messages as a cut-off answer too (test in `tests/test_llm_pacing.py`).
+
+| Five runs, 98 sites | `base` | `fixes` |
+|---|---|---|
+| Missed (of 54) | 1.6 (1-2) | 2.2 (1-3) |
+| Cleared (of 44) | 12 (11-13) | 11.8 (11-13) |
+| Agreement | 65.7% | 64.9% |
+| MCC / NAICS | 43.1% / 46.1% | 44.3% / 46.7% |
+| Unusable answers | 5.2 (4-7) | 3 (3-3) |
+| Same routing / MCC in all runs | 92.9% / 74.5% | 90.8% / 77.6% |
+
+The fix removed every failed call; the three unusable answers left are the sites with no text. The recovered sites
+mostly kept their routing: shopdisney.co.uk and gumtree.com still go to review, as labelled; lifestraw.com usually
+goes to review because its industry is not recognised; us.shop.realmadrid.com was cleared in 3 of 5 runs. The
+extra misses come from mineolafashion.com, cleared in 3 of 5 runs after the fix. Before, its refund policy was
+judged ambiguous in all five runs; after, in two. Its calls never failed, so the fix does not touch them and this
+looks like run-to-run variation, but it cannot be proved. The differences between the two columns are within the
+range of a single test, so the fix is reported as removing failed answers, not as improving accuracy.
+
+**JavaScript sites (test `js_fix`, one run).** The three sites without text send HTML that is 2-80 KB of scripts
+and menus. The optional browser fallback (Playwright with Chromium, off by default) started only for pages under
+500 bytes, so it never ran for them. Changes in `src/mris/scraper/`:
+
+- The fallback starts when the home page has under 100 characters of readable text, whatever its size, and waits
+  until the page finishes loading (up to 5 s) instead of a fixed 0.9 s.
+- When the home page needed the browser, up to three policy pages without text are rendered too.
+- A site that refuses the browser (HTTP 401 or 403) is reported as **blocked**; MRIS does not try to get around it.
+- A site where no page has readable text is reported as **limited content** and is not sent to the LLM.
+- A home page with under 200 characters of text starts with its title and meta description
+  (`src/mris/processing/clean.py`), so the model still learns what the site sells.
+
+With the fallback on, goapotik.com was classed as an online pharmacy (MCC 5912, a restricted category) and
+torpedo7.co.nz showed that it no longer sells online; both went to review, as labelled. letgo.com refused the
+browser ("Access Denied") and is now reported as blocked. One run on the 97 saved sites: 1 of 53 risky sites
+missed, 12 of 44 low-risk sites cleared, agreement 66.0%, MCC 46.4%, NAICS 48.5%, no unusable answers.
+Rendering is slow (torpedo7.co.nz took 65 s with four pages), so it stays off by default
+(`MRIS_ENABLE_DYNAMIC_FALLBACK=1` turns it on). The title-and-description change applies only to sites crawled
+after it, so the `base` and `fixes` tests used the same text. Tests: `tests/test_js_shell_sites.py`.
+
+### 17.5 Findings
+
+1. **The 60-second target is met on a paid tier:** 37.9 s for 101 sites.
+2. **The LLM varies on identical input**, even at temperature 0: 7-9 of 98 sites changed routing over five runs.
+   This is about the size of the differences between our evaluations, so single-run comparisons of one or two
+   sites should not be read as improvements or regressions.
+3. **Misses are concentrated:** internationaljock.com and marksandspencer.com account for most of them in every
+   test, and both are crawler-coverage problems (delivery times and products the crawler does not reach), not
+   model errors.
+4. **Unusable answers are solved** for these sites: none in the last run, against 4-7 per run before.
+5. **For 10,000 sites,** tokens (about 16 million) are no longer the limit. A list of 10,000 English
+   shop sites has been prepared from Web Data Commons product data (Brinkmann et al., 2023, listed in the references of `final_report.md`); about 40% are Shopify
+   shops, which share one request limit, so the run needs polite crawling over several hours, progress saving and
+   resuming.
+
+## 18. The 10,000-Site Run (11-12 December 2026)
+
+### 18.1 Set-up
+
+- **Sites:** the unlabelled list in `data/merchants_10000.csv` (section 17.5): English-language
+  shops from the Web Data Commons product data, 4,000 on Shopify and 6,000 on other platforms, benchmark sites
+  excluded.
+- **Settings:** those of section 17: `openai/gpt-oss-20b` through OpenRouter with every request sent to Groq, answer
+  cache off, browser fallback off. Two changes in generated settings files only (`output/run_10k/config_*.yaml`):
+  one domain-age lookup at a time (instead of 8), and for Shopify parts one or two sites at a time (instead of 30).
+- **Runner** (`scripts/run_10k.py`): splits the list into parts, runs each part through `assess_urls` in its own
+  process and writes `results/<part>.csv` and a summary only when the part finishes. Running it again skips
+  finished parts. It counts web requests and HTTP 429 refusals per part from httpx's log. For Shopify parts it
+  stops the part when 5 different shops refuse within 60 s, waits 15 minutes (doubling to 60) and tries again.
+  `report` combines the parts; a site in a retry part replaces its earlier row. The combined file is
+  `output/run_10k/all_results.csv`.
+- **Trial:** 200 sites (80 Shopify, 120 others) first. A part was stopped on purpose half-way: no partial results
+  were written, and running the command again redid only that part.
+
+### 18.2 What happened
+
+| Stage | Result |
+|---|---|
+| Trial, 11 Dec 18:10 | 196 of 200 assessed; 0 refusals from merchant sites; rdap.org refused 91 domain-age lookups at 8 at a time |
+| 6,000 other sites, 18:19-19:38 | 12 parts of 500 (the first 120 in the trial); 0.4-0.9 s per site; merchant refusals only from single shops |
+| Shopify, 2 at a time, 19:38-20:13 | First 500 sites clean (2 refusals in about 4,900 requests). In the next part Shopify refused robots.txt for almost every shop from about site 350 on: 141 sites not crawled. Run stopped by hand |
+| Shopify, 1 at a time, 12 Dec 11:06-15:03 | The 141 sites again (all assessed) and 2,920 new sites in parts of 100; about 4.5 s per site; 15 refusals from merchant sites in about 31,000 requests; the automatic stop never triggered |
+
+### 18.3 Results
+
+| Measure | All | Shopify | Others |
+|---|---|---|---|
+| Sites | 10,000 | 4,000 | 6,000 |
+| Assessed (fetch status ok) | 9,754 (97.5%) | 3,985 (99.6%) | 5,769 (96.2%) |
+| Sent to review | 84.8% | 77.7% | 89.6% |
+| Processing time | 5.8 h | 4.5 h | 1.3 h |
+| Web requests | 104,063 | | |
+| Unusable LLM answers | 5 | | |
+
+Not assessed: robots.txt unavailable 220, blocked 9, timeout 6, error 6, DNS error 3, limited content 2.
+
+| On the 9,754 assessed sites | Share |
+|---|---|
+| Ambiguous or missing refund policy | 44.9% |
+| Missing Terms of Service | 27.9% |
+| Delayed delivery | 21.1% |
+| Restricted goods | 5.1% |
+| Missing contact information | 3.3% |
+| Working checkout detected | 86.8% |
+| At least one payment gateway | 80.9% |
+| Business address found | 36.8% |
+| Domain age known | 37% (19 sites younger than 180 days) |
+| Industry "Other or unclear" | 12.6% |
+
+Largest industries: clothing 2,167, other or unclear 1,228, home decor 638, jewellery and watches 592, furniture 561,
+consumer electronics 471, cosmetics 422, grocery 373.
+
+Causes named for the 8,267 reviewed sites (a site can have several): refund policy missing, ambiguous or uncertain
+71%; delivery timeline low-confidence or inconclusive 62%; missing Terms of Service 33%; unknown industry 15%;
+delivery timeline risk 13%; missing delivery information 12%; restricted goods 8%; missing contact information
+4%. 2,135 reviewed sites (26%) had no risk flag: only uncertain answers or an unknown industry.
+
+### 18.4 Findings
+
+1. **MRIS works at this scale** on one laptop: 97.5% of 10,000 live sites assessed, 5 unusable answers.
+2. **The review rate matches the benchmark.** 84.8% here against 84-88% in the ten repeated runs on the benchmark
+   pages, with the same leading causes. Shopify shops go to review less often (77.7%) than others (89.6%): they
+   are flagged less often for missing Terms of Service (22.0% against 32.1%) and for the refund policy (34.9%
+   against 51.8%), and their industry is unknown less often (7.4% against 16.2%), probably because Shopify gives
+   every shop standard policy pages.
+3. **A quarter of reviews carry no risk flag.** These are the cheapest reviews to remove, through a lighter review
+   queue or a second question to the model.
+4. **Shopify's shared limit sets the pace.** Two sites at a time worked for about 850 sites and was then blocked;
+   one at a time ran 3,061 sites without a block. Three quarters of the processing time went to Shopify shops.
+5. **Domain age needs another source.** On 11 December rdap.org refused about 4,900 lookups even one at a time
+   (none on 12 December, when sites also ran one at a time), so domain age is known for only 37% of sites. Asking each registry's own RDAP server would avoid this shared limit.
+6. **No accuracy figures.** The sites are unlabelled; a random labelled sample is needed to say how many of the
+   reviews are necessary.
