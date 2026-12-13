@@ -1,6 +1,6 @@
 """Draw the figures of docs/final_report.md into docs/figures/ (PNG, for the published article).
 
-The numbers are the published results (docs/evaluation_report.md sections 4, 13-16, docs/performance_testing.md
+The numbers are the published results (docs/evaluation_report.md sections 4, 13-18, docs/performance_testing.md
 section 14, docs/llm_validation_plan.md section 6); routing counts are recomputed from the saved predictions.
 
 Usage (project folder; needs matplotlib, which the application itself does not use):
@@ -21,7 +21,7 @@ OUT = ROOT / "docs" / "figures"
 sys.path.insert(0, str(ROOT / "scripts"))
 
 # Reference palette (dataviz skill, light mode): categorical slots in fixed order, text inks, recessive grid.
-BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
+BLUE, ORANGE, AQUA, YELLOW, MAGENTA = "#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"
 TEXT, TEXT2, GRID, SURFACE = "#191919", "#666666", "#e6e6e6", "#ffffff"
 
 plt.rcParams.update({
@@ -74,24 +74,83 @@ def pipeline():
     plt.close(fig)
 
 
+# Ten repeated runs on identical saved pages, paid tier, 11 December 2026 (evaluation_report.md section 17):
+# five before and five after the retry fix; 98 sites, 54 labelled HUMAN_REVIEW and 44 NO_HUMAN_REVIEW.
+REPEATED_MISSED = [1, 1, 2, 2, 2, 3, 2, 1, 2, 3]            # of 54 risky sites
+REPEATED_CLEARED = [11, 13, 12, 11, 13, 12, 11, 12, 11, 13]  # of 44 low-risk sites
+REPEATED_AGREEMENT = [65.3, 67.3, 65.3, 64.3, 66.3, 64.3, 64.3, 66.3, 64.3, 65.3]
+REPEATED_REVIEW = [87.8, 85.7, 85.7, 86.7, 84.7, 84.7, 86.7, 86.7, 86.7, 83.7]  # % of the 98 sites sent to review
+
+# The 10,000-site run, 11-12 December 2026 (evaluation_report.md section 18): unlabelled, so only the share of
+# assessed sites sent to review can be shown. (label, % sent to review, assessed sites)
+RUN_10K_REVIEW = [("All", 84.8, 9754), ("Shopify", 77.7, 3985), ("Others", 89.6, 5769)]
+
+
+def _repeated():
+    """(mean, lowest, highest) in % for the three measures of figure 2."""
+    series = [[100 * m / 54 for m in REPEATED_MISSED], [100 * c / 44 for c in REPEATED_CLEARED], REPEATED_AGREEMENT]
+    return [(sum(s) / len(s), min(s), max(s)) for s in series]
+
+
+def _review_share(ax):
+    """Right panel of figure 2: share sent to review, the one measure that needs no labels."""
+    lo, hi = min(REPEATED_REVIEW), max(REPEATED_REVIEW)
+    mean = sum(REPEATED_REVIEW) / len(REPEATED_REVIEW)
+    ax.bar([0], [mean], 0.62, color=YELLOW, edgecolor=SURFACE, linewidth=2, zorder=3)
+    ax.plot([0, 0], [lo, hi], color=TEXT, linewidth=1.5, zorder=5)
+    for y in (lo, hi):
+        ax.plot([-0.11, 0.11], [y, y], color=TEXT, linewidth=1.5, zorder=5)
+    ax.text(0, hi + 1.5, f"{mean:.1f}%\n({lo:.0f}-{hi:.0f})", ha="center", va="bottom", fontsize=8.8, color=TEXT,
+            zorder=6, linespacing=1.1, bbox=dict(facecolor=SURFACE, edgecolor="none", pad=1))
+    xs = [1.25 + i for i in range(len(RUN_10K_REVIEW))]
+    _bars(ax, xs, [v for _, v, _ in RUN_10K_REVIEW], 0.62, MAGENTA, [f"{v:g}%" for _, v, _ in RUN_10K_REVIEW])
+    ax.set_xticks([0] + xs, ["101\nlabelled\nsites,\nten runs"]
+                  + [f"{name}\n{n:,}\nsites" for name, _, n in RUN_10K_REVIEW], fontsize=9)
+    ax.text(sum(xs) / len(xs), -0.17, "10,000-site run (no labels)", transform=ax.get_xaxis_transform(),
+            ha="center", va="top", fontsize=9.5, color=TEXT, fontweight="bold")
+    ax.set_xlim(-0.6, xs[-1] + 0.6)
+    ax.set_ylim(0, 100)
+    ax.set_ylabel("% of assessed sites sent to review")
+    ax.yaxis.grid(True, color=GRID, zorder=0)
+    ax.tick_params(axis="x", length=0)
+    ax.set_title("Sent to review", loc="left", fontsize=14, fontweight="bold", color=TEXT, pad=26)
+    ax.text(0, 1.02, "Same share at scale; Shopify shops less often", transform=ax.transAxes, fontsize=10.5,
+            color=TEXT2, va="bottom")
+
+
 def evaluations():
     measures = ["False-negative rate\n(lower is better)", "Automation rate\n(higher is better)",
                 "Routing agreement\nwith reviewers"]
     runs = [("Evaluation 1 (baseline)", [3.6, 17.5, 63], BLUE), ("Evaluation 2: detection fixes", [1.8, 25.7, 70], ORANGE),
             ("Evaluation 3: policy-page discovery", [1.8, 24.3, 69], AQUA)]
-    fig, ax = plt.subplots(figsize=(10, 5))
-    w = 0.26
+    repeated = _repeated()
+    fig, (ax, ax2) = plt.subplots(1, 2, figsize=(14.5, 5.6), gridspec_kw={"width_ratios": [3.1, 1.35], "wspace": 0.22})
+    w = 0.2
+    offset = [-1.5, -0.5, 0.5, 1.5]
     for k, (name, vals, color) in enumerate(runs):
-        _bars(ax, [i + (k - 1) * w for i in range(3)], vals, w * 0.92, color, [f"{v:g}%" for v in vals])
+        _bars(ax, [i + offset[k] * w for i in range(3)], vals, w * 0.92, color, [f"{v:g}%" for v in vals])
         ax.bar([0], [0], color=color, label=name)
+    # Fourth series: mean of the ten repeated runs, with a thin line from the lowest to the highest run.
+    xs = [i + offset[3] * w for i in range(3)]
+    means = [m for m, _, _ in repeated]
+    ax.bar(xs, means, w * 0.92, color=YELLOW, edgecolor=SURFACE, linewidth=2, zorder=3,
+           label="Ten repeated runs on saved pages (paid tier):\nmean, line from lowest to highest run")
+    for x, (m, lo, hi) in zip(xs, repeated):
+        ax.plot([x, x], [lo, hi], color=TEXT, linewidth=1.5, zorder=5, solid_capstyle="round")
+        ax.plot([x - w * 0.18, x + w * 0.18], [lo, lo], color=TEXT, linewidth=1.5, zorder=5)
+        ax.plot([x - w * 0.18, x + w * 0.18], [hi, hi], color=TEXT, linewidth=1.5, zorder=5)
+        span = f"({lo:.1f}-{hi:.1f})" if hi < 10 else f"({lo:.0f}-{hi:.0f})"
+        ax.text(x, hi + 1, f"{m:.1f}%\n{span}", ha="center", va="bottom", fontsize=8.8, color=TEXT,
+                zorder=6, linespacing=1.1, bbox=dict(facecolor=SURFACE, edgecolor="none", pad=1))
     ax.set_xticks(range(3), measures)
-    ax.set_ylim(0, 80)
+    ax.set_ylim(0, 82)
     ax.set_ylabel("% of fetched sites")
     ax.yaxis.grid(True, color=GRID, zorder=0)
     ax.tick_params(axis="x", length=0)
-    ax.legend(frameon=False, loc="upper left", fontsize=9.5)
-    _title(ax, "Three evaluations on the same 101 labelled sites",
-           "Missed risky sites halved while more low-risk sites were cleared without review")
+    ax.legend(frameon=False, loc="upper left", fontsize=9.3)
+    _title(ax, "Three evaluations and ten repeated runs on the 101 labelled sites",
+           "Single runs vary by a few points, more than evaluations 2 and 3 differ from each other")
+    _review_share(ax2)
     fig.savefig(OUT / "fig2_evaluations.png")
     plt.close(fig)
 
@@ -155,11 +214,13 @@ def routing():
     plt.close(fig)
 
 
-def crawl_speed():
+GREY = "#8a94a6"  # neutral reference bar
+
+
+def _crawl(ax):
     levels = ["10 sites at once", "30 sites at once", "50 sites at once"]
     before = [(120, 292), (205, 212), (122, 160)]
     after = [(50, 50), (23, 24), (20, 22)]
-    fig, ax = plt.subplots(figsize=(10, 4.8))
     w = 0.36
     for k, (rng, color, name) in enumerate(((before, ORANGE, "Before: parsing on one core"),
                                             (after, BLUE, "After: parsing in worker processes"))):
@@ -177,6 +238,39 @@ def crawl_speed():
     ax.legend(frameon=False, loc="upper right", fontsize=9.5)
     _title(ax, "Crawl, cleaning and rules for 101 live sites (no LLM)",
            "Before the fix, runs at 30 and 50 also failed to crawl 19-45 of the sites (timeouts)")
+
+
+def _end_to_end(ax):
+    """Full pipeline with the LLM, 101 labelled sites: free tier 6 Dec, paid tier 11 Dec 2026 (section 17).
+
+    Its own colours (grey, aqua, magenta), so that it is not read with the before/after colours of the crawl chart."""
+    top = 100
+    cats = ["Crawl, cleaning and rules\n(no LLM)", "Full pipeline with the LLM\npaid tier",
+            "Full pipeline with the LLM\nfree tier"]
+    _bars(ax, [0], [23], 0.5, GREY, ["23 s"])
+    _bars(ax, [1], [37.9], 0.5, AQUA, ["37.9 s"])
+    # free tier: 927 s is far off the scale, so the bar is cut at the top with a break mark
+    ax.bar([2], [top - 4], 0.5, color=MAGENTA, edgecolor=SURFACE, linewidth=2, zorder=3)
+    for dy in (0, 3):
+        ax.plot([1.76, 2.24], [top - 22 + dy - 1.5, top - 22 + dy + 1.5], color=SURFACE, linewidth=3, zorder=4,
+                solid_capstyle="butt")
+    ax.text(2, top - 10, "927 s\n(15.5 min)", ha="center", va="center", fontsize=10, color=TEXT, fontweight="bold",
+            zorder=5)
+    ax.axhline(60, color=TEXT2, linewidth=1, linestyle=(0, (4, 3)), zorder=2)
+    ax.text(1.42, 62, "60 s target", ha="center", fontsize=9.5, color=TEXT2)
+    ax.set_xticks(range(3), cats)
+    ax.set_ylabel("Seconds for 101 sites")
+    ax.set_ylim(0, top)
+    ax.yaxis.grid(True, color=GRID, zorder=0)
+    ax.tick_params(axis="x", length=0)
+    _title(ax, "End to end for 101 live sites, with the LLM",
+           "Same code and model; the free tier allows only 8,000 tokens per minute (bar cut, not to scale)")
+
+
+def crawl_speed():
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(19, 5.2), gridspec_kw={"wspace": 0.18})
+    _crawl(ax1)
+    _end_to_end(ax2)
     fig.savefig(OUT / "fig5_crawl_speed.png")
     plt.close(fig)
 
