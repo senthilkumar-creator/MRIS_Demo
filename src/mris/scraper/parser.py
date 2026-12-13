@@ -191,3 +191,31 @@ def visible_text(html: str) -> str:
     for tag in soup.find_all(_is_hidden):    # same as the CSS selector [hidden], [aria-hidden="true"], [style*=...]
         tag.decompose()
     return " ".join(soup.get_text(" ", strip=True).split())
+
+
+_DESCRIPTION_META = ("description", "og:description")
+
+
+def page_description(html: str) -> str:
+    """The page's <title> and meta description ("Title. Description"), or "".
+
+    Sites built with JavaScript often send no readable body text, but their HTML head still says what they sell
+    (goapotik.com: an online pharmacy selling prescription medicines)."""
+    soup = BeautifulSoup(html, "lxml", parse_only=SoupStrainer(["title", "meta"]))
+    title = soup.title.get_text(" ", strip=True) if soup.title else ""
+    description = ""
+    for meta in soup.find_all("meta"):
+        name = (meta.get("name") or meta.get("property") or "").lower()
+        if name in _DESCRIPTION_META and (meta.get("content") or "").strip():
+            description = meta["content"]
+            break
+    parts = [" ".join(p.split()) for p in (title, description)]
+    parts = [p for p in parts if p]
+    if len(parts) == 2 and parts[0].lower() in parts[1].lower():
+        parts = parts[1:]                    # the description already repeats the title
+    return ". ".join(parts)
+
+
+def readable_chars(html: str) -> int:
+    """Characters of visible body text (navigation, footer and scripts left out)."""
+    return len(visible_text(html)) if html else 0

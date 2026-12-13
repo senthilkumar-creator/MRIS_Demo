@@ -17,11 +17,14 @@ from ..cpu import run_cpu
 from ..schema import FetchStatus, Page, SiteData
 from .dynamic_handler import fetch_dynamic_page
 from .parser import (COMMON_PATHS, find_page_links, get_domain, heading_names, is_valid_url, normalize_url,
-                     on_site, site_roots, visible_text)
+                     on_site, page_description, readable_chars, site_roots, visible_text)
 from .policy import (CrawlPolicy, RobotsDeniedError, RobotsUnavailableError,
                      UnsafeTargetError, display_url, validate_target)
 
 MIN_USEFUL_HTML = 500
+THIN_TEXT = 100          # home page with less visible text than this: try a browser (if enabled)
+MIN_SITE_TEXT = 20       # whole site with less readable text than this: limited content, no LLM call
+MAX_RENDERED_PAGES = 3   # policy pages rendered in a browser when the home page needed one
 RETRYABLE_CODES = {408, 425, 429, 500, 502, 503, 504}
 MAX_REDIRECTS = 5
 
@@ -124,6 +127,16 @@ def _status_from_code(code: int) -> FetchStatus:
     return FetchStatus.ERROR
 
 
+def _dynamic_enabled(cfg: dict) -> bool:
+    value = os.getenv("MRIS_ENABLE_DYNAMIC_FALLBACK", str(cfg.get("enable_dynamic_fallback", False)))
+    return value.lower() in {"1", "true", "yes", "on"}
+
+
+def _site_text_chars(htmls: list[str]) -> int:
+    """Readable characters on all pages, plus the home page's title and description (what the LLM can read)."""
+    return sum(readable_chars(h) for h in htmls) + (len(page_description(htmls[0])) if htmls and htmls[0] else 0)
+
+
 def _has_useful_content(html: str) -> bool:
     if len(html) >= MIN_USEFUL_HTML:
         return True
@@ -172,18 +185,26 @@ async def fetch_site(client: httpx.AsyncClient, site_id: int, raw_url: str,
             return site
         html = home.text
         page_url = str(home.url)
-        if not _has_useful_content(html) and os.getenv("MRIS_ENABLE_DYNAMIC_FALLBACK", str(cfg.get("enable_dynamic_fallback", False))).lower() in {"1", "true", "yes", "on"}:
+        rendered = False
+        # A page can be large but still have no readable text: the shop is drawn by JavaScript (torpedo7.co.nz sent
+        # 80 KB of scripts and menus). Judge by the visible text, not the size of the HTML.
+        if _dynamic_enabled(cfg) and await run_cpu(readable_chars, html) < THIN_TEXT:
             # Optional browser rendering for JS shells (requires Playwright Chromium).
             # Kept as an isolated fallback; scraping does not fail when unavailable.
             try:
                 dynamic = await fetch_dynamic_page(page_url)
                 if dynamic.get("status") == "ok" and dynamic.get("html"):
-                    html = dynamic["html"]
-                    page_url = dynamic["url"]
+                    html, page_url, rendered = dynamic["html"], dynamic["url"], True
+                elif dynamic.get("status_code") in (401, 403):
+                    # The site refused the browser (letgo.com: "Access Denied"): report it, do not work around it.
+                    site.status = FetchStatus.BLOCKED
+                    site.error = f"Site refused browser rendering (HTTP {dynamic['status_code']})"
+                    return site
+                elif dynamic.get("error"):
+                    site.error = dynamic["error"]
             except Exception as exc:
                 site.error = f"Dynamic fallback unavailable: {type(exc).__name__}"
-        if not _has_useful_content(html):
-            site.status = FetchStatus.LIMITED_CONTENT
+        limited = not _has_useful_content(html)
         site.pages.append(Page(page_type="home", url=page_url, html=html))
         page_limit = max(1, int(cfg.get("max_pages_per_site", 6)))
         # Pages on the merchant's site: the host given or redirected to, with or without "www.", and its
@@ -206,6 +227,14 @@ async def fetch_site(client: httpx.AsyncClient, site_id: int, raw_url: str,
 
         pages = await asyncio.gather(*(follow(kind, target) for kind, target in wanted))
         site.pages.extend(page for page in pages if page is not None)
+        if rendered:
+            # The home page needed a browser, so its policy pages probably do too (torpedo7.co.nz/returns: no text
+            # without one, 2,300 characters with one). One at a time, each page at most once.
+            for page in site.pages[1:1 + MAX_RENDERED_PAGES]:
+                if await run_cpu(readable_chars, page.html) < THIN_TEXT:
+                    dynamic = await fetch_dynamic_page(page.url)
+                    if dynamic.get("status") == "ok" and dynamic.get("html") and on_site(dynamic["url"], roots):
+                        page.html, page.url = dynamic["html"], dynamic["url"]
 
         # Second round: policy pages still missing are often linked only from a help or contact page.
         extra = max(0, int(cfg.get("extra_pages_per_site", 2)))
@@ -250,6 +279,10 @@ async def fetch_site(client: httpx.AsyncClient, site_id: int, raw_url: str,
                     found_kinds.add(page.page_type)
                     seen.add(normalize_url(page.url))
                     site.pages.append(page)
+
+        # No page has any readable text, not even a title or description: the LLM would have nothing to read.
+        if limited or await run_cpu(_site_text_chars, [p.html for p in site.pages]) < MIN_SITE_TEXT:
+            site.status = FetchStatus.LIMITED_CONTENT
     except Exception as exc:
         site.status, site.error = _status_from_exception(exc), str(exc)[:300] or type(exc).__name__
     finally:

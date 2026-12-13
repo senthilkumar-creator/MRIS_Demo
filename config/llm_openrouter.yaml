@@ -1,0 +1,12 @@
+# LLM settings for OpenRouter (pay as you go). Used only when MRIS_LLM_PROFILE=openrouter; these values then replace
+# the same ones under "llm:" in config.yaml, and everything else in config.yaml stays as it is.
+base_url: "https://openrouter.ai/api/v1"
+model: "openai/gpt-oss-20b"
+api_key_env: OPENROUTER_API_KEY   # environment variable that holds the key (the Groq key stays in MRIS_LLM_API_KEY)
+max_concurrent_calls: 20
+rate_limit_pacing: false          # OpenRouter sends no x-ratelimit headers; with pacing on, calls would go one at a time
+extra_body:                       # extra fields sent with every request
+  provider:
+    order: ["groq", "deepinfra/bf16"]   # Groq first (host of the 101-site evaluations), then DeepInfra
+    allow_fallbacks: false              # no other hosts: several run 4-bit copies, which may answer differently
+    require_parameters: true            # only hosts that support the JSON and reasoning settings

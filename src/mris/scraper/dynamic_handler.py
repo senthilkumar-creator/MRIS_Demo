@@ -8,6 +8,8 @@ from playwright.async_api import async_playwright, TimeoutError as PlaywrightTim
 
 from .policy import validate_target
 
+SETTLE_MS = 5000
+
 
 async def fetch_dynamic_page(url: str, timeout: int = 15000):
     """Render a public webpage; gracefully report missing browser installations."""
@@ -31,7 +33,13 @@ async def fetch_dynamic_page(url: str, timeout: int = 15000):
 
                 await page.route("**/*", guard)
                 response = await page.goto(url, wait_until="domcontentloaded", timeout=timeout)
-                await page.wait_for_timeout(900)
+                # Wait until the page stops loading (goapotik.com drew its content only after about 3 s), but never
+                # more than SETTLE_MS: some shops keep a connection open for chat or analytics.
+                try:
+                    await page.wait_for_load_state("networkidle", timeout=SETTLE_MS)
+                except PlaywrightTimeoutError:
+                    pass
+                await page.wait_for_timeout(500)
                 html = await page.content()
                 return {
                     "status": "ok" if response is None or response.ok else "http_error",
